@@ -1,0 +1,22 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: devpassword
+      POSTGRES_DB: workouts
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+
+  api:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://app:devpassword@db:5432/workouts
+    ports: ["8000:8000"]
+    depends_on: [db]
+    volumes: ["./src:/app/src"]   # live code reload in dev
+    command: uvicorn workout_tracker.main:app --host 0.0.0.0 --reload
+
+volumes:
+  pgdata:
