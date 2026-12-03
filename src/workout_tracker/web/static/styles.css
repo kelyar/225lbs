@@ -95,8 +95,9 @@ input {
   display: none !important;
 }
 
-/* Visually hidden utility per Modern Web Guidance */
-.visually-hidden:where(:not(:focus-within, :active)) {
+/* Visually hidden utilities: keep form inputs permanently off-flow to prevent focus layout shifts */
+.visually-hidden,
+.visually-hidden-focusable:where(:not(:focus-within, :active)) {
   position: absolute !important;
   clip-path: inset(50%) !important;
   overflow: hidden !important;
