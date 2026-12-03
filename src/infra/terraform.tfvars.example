@@ -1,0 +1,10 @@
+aws_region        = "us-east-1"
+app_name          = "workout-tracker"
+environment       = "prod"
+image_tag         = "latest"
+vision_model_id   = "amazon.nova-lite-v1:0"
+embed_model_id    = "amazon.titan-embed-text-v2:0"
+desired_count     = 2
+db_instance_class = "db.t4g.micro"
+# cors_allowed_origins = ["https://app.example.com"]
+# certificate_arn      = "arn:aws:acm:us-east-1:123456789012:certificate/..."

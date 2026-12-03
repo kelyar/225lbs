@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+!.env.example
+*.swp
+__pycache__
+*.pyc
+.pytest_cache
+venv
+.venv
+*.db
+src/infra

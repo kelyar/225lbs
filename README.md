@@ -1,83 +1,99 @@
 # Workout Tracker
 
-Workout Tracker is a Python prototype for extracting structured strength-training
-workouts from app screenshots.
+Workout Tracker is a FastAPI MVP for extracting and persisting structured
+strength-training workouts from app screenshots.
 
 ## What it does
 
-- Accepts a JPEG screenshot uploaded by a user.
-- Sends the image to an AWS Bedrock vision model.
-- Requests a structured extraction using a Pydantic schema.
-- Records workout date, exercise sets, weights, repetitions, set numbers, and
-  unreadable regions.
-- Can generate an S3 pre-signed URL for direct JPEG uploads.
-- Includes PostgreSQL configuration for storing application data and pgvector
-  support for vector workloads.
-- Includes starter AWS and Terraform configuration.
-
-The implementation is currently a set of building blocks rather than a complete
-running application. There is no FastAPI route wired to the extraction and upload
-functions in `src/`, and the Docker Compose service references modules that are
-not yet present.
+- Exposes HTTP endpoints for workout extraction, CRUD persistence, and S3 upload URLs.
+- Validates uploaded JPEG screenshots and enforces upload size limits.
+- Sends images to an AWS Bedrock vision model (or returns mock data when `MOCK_BEDROCK=true`).
+- Extracts workout date, exercise sets, weights, repetitions, set numbers, and unreadable regions using Pydantic schemas.
+- Persists extracted workouts in SQLite (local dev) or PostgreSQL (`docker-compose.yaml`).
+- Generates S3 pre-signed URLs for direct JPEG uploads when `S3_BUCKET` is configured.
+- Includes starter Terraform provider configuration in `src/infra/`.
 
 ## Project layout
 
-- `src/main.py` - application entry point/Bedrock initialization placeholder
-- `src/config.py` - environment-backed application settings
-- `src/schemas.py` - workout extraction data models
-- `src/ai/extraction.py` - AWS Bedrock image extraction
-- `src/api/uploads.py` - S3 pre-signed upload URL generation
-- `src/infra/` - AWS/Terraform provider configuration
-- `docker-compose.yaml` - local PostgreSQL and API containers
+- `src/workout_tracker/main.py` - FastAPI app factory, lifespan DB initialization, and `/health` endpoint
+- `src/workout_tracker/config.py` - environment-backed application settings
+- `src/workout_tracker/schemas.py` - workout extraction and API Pydantic models
+- `src/workout_tracker/db.py` - SQLite and PostgreSQL workout persistence repository
+- `src/workout_tracker/aws.py` - shared boto3 session/client helper
+- `src/workout_tracker/ai/extraction.py` - AWS Bedrock vision extraction and mock mode
+- `src/workout_tracker/api/workouts.py` - `/workouts` extract, list, get, and delete endpoints
+- `src/workout_tracker/api/uploads.py` - `/uploads/presigned-url` endpoint
+- `src/infra/` - Terraform configuration for VPC, ECR, S3, RDS PostgreSQL, IAM, ALB, and ECS Fargate
+- `scripts/deploy.sh` - build/push Docker image to ECR and apply Terraform
+- `.github/workflows/ci.yml` - CI pipeline for Python tests and Terraform validation
+- `tests/` - unit and API integration tests
+- `Dockerfile` & `docker-compose.yaml` - local PostgreSQL and API containers
+- `pyproject.toml` - package metadata and dependencies
 
-## Requirements
+## API endpoints
 
-- Python 3.15 or a compatible Python environment
-- AWS account and credentials with access to Bedrock Runtime and S3
-- A Bedrock vision model enabled in the configured AWS region
-- Docker for the PostgreSQL container
-- PostgreSQL/pgvector when running database-backed features
+- `GET /health` - liveness status, active database backend, and mock mode flag
+- `GET /ready` - readiness check verifying database connectivity
+- `POST /workouts/extract` - multipart JPEG upload (`file`), extracts and persists a workout
+- `GET /workouts` - list saved workouts (`limit`, `offset`)
+- `GET /workouts/{workout_id}` - fetch a saved workout by ID
+- `DELETE /workouts/{workout_id}` - delete a saved workout by ID
+- `POST /uploads/presigned-url` - generate a pre-signed S3 PUT URL for `{"user_id": "..."}`
 
-The repository currently has no dependency manifest or Dockerfile, so use the
-existing virtual environment or create and install dependencies explicitly:
+## Running locally
+
+Copy `.env.example` to `.env` (for local SQLite + mock Bedrock):
+
+```bash
+cp .env.example .env
+```
+
+Install dependencies (or use the existing `venv`):
 
 ```bash
 python -m venv venv
 source venv/bin/activate
-pip install boto3 pydantic pydantic-settings
+pip install -e ".[dev]"
 ```
 
-## Configuration
+Start the API server:
 
-Create or update `.env` from the variables used by the application:
-
-```dotenv
-AWS_REGION=us-east-1
-AWS_PROFILE=
-VISION_MODEL_ID=amazon.nova-lite-v1:0
-DATABASE_URL=postgresql+psycopg://app:password@localhost:5432/workouts
-S3_BUCKET=
-MOCK_BEDROCK=true
+```bash
+PYTHONPATH=src uvicorn workout_tracker.main:app --reload
 ```
 
-AWS credentials can come from `AWS_PROFILE`, the standard AWS credential chain,
-or environment variables. Do not commit credentials or production secrets.
+Or run the full PostgreSQL + API stack with Docker Compose:
 
-## Data model
-
-The extraction result has the following shape:
-
-```python
-{
-    "workout_date": "2026-11-27",
-    "sets": [
-        {
-            "exercise": "Bench Press",
-            "weight_kg": 80.0,
-            "reps": 8,
-            "set_number": 1,
-        }
-    ],
-    "unreadable_regions": [],
-}
+```bash
+docker compose up --build
 ```
+
+## Example usage
+
+```bash
+curl http://localhost:8000/health
+curl -X POST http://localhost:8000/workouts/extract -F "file=@screenshot.jpg;type=image/jpeg"
+curl http://localhost:8000/workouts
+```
+
+## Running tests
+
+```bash
+PYTHONPATH=src python -m unittest discover -s tests -v
+```
+
+## Deploying to AWS
+
+Prerequisites:
+- AWS CLI configured with permissions for VPC, ECR, ECS, RDS, S3, IAM, Secrets Manager, and CloudWatch
+- Docker (supporting `linux/amd64` builds) and Terraform `>= 1.6`
+- Bedrock model access enabled in your target AWS region (e.g. `amazon.nova-lite-v1:0`)
+
+1. Review and optionally copy `src/infra/terraform.tfvars.example` to `src/infra/terraform.tfvars`.
+2. Deploy with the helper script:
+
+```bash
+AWS_REGION=us-east-1 ./scripts/deploy.sh
+```
+
+The script initializes Terraform, creates the ECR repository, builds and pushes a `linux/amd64` image, provisions the VPC, private RDS PostgreSQL instance (with `DATABASE_URL` stored in Secrets Manager), S3 uploads bucket, least-privilege IAM roles, ALB, and ECS Fargate service, and prints the live API URL. For HTTPS, provide `certificate_arn` in `terraform.tfvars`.
