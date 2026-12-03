@@ -10,6 +10,7 @@ from workout_tracker.config import Settings, get_settings
 from workout_tracker.main import create_app
 
 FAKE_JPEG = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+FAKE_PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
 
 
 class WorkoutTrackerApiTests(unittest.TestCase):
@@ -79,6 +80,15 @@ class WorkoutTrackerApiTests(unittest.TestCase):
         missing_resp = self.client.get(f"/workouts/{workout_id}")
         self.assertEqual(missing_resp.status_code, 404)
 
+    def test_extract_accepts_png_screenshot(self) -> None:
+        create_resp = self.client.post(
+            "/workouts/extract",
+            files={"file": ("screenshot.png", FAKE_PNG, "image/png")},
+        )
+        self.assertEqual(create_resp.status_code, 201)
+        created = create_resp.json()
+        self.assertGreater(len(created["sets"]), 0)
+
     def test_extract_validation_errors(self) -> None:
         bad_mime = self.client.post(
             "/workouts/extract",
@@ -115,6 +125,14 @@ class WorkoutTrackerApiTests(unittest.TestCase):
         self.assertEqual(body["upload_url"], "https://s3.example.com/presigned")
         self.assertTrue(body["key"].startswith("screenshots/user_1/"))
         self.assertTrue(body["key"].endswith(".jpg"))
+
+        with patch("workout_tracker.api.uploads.get_boto3_client", return_value=mock_s3):
+            png_resp = self.client.post(
+                "/uploads/presigned-url",
+                json={"user_id": "user_1", "content_type": "image/png"},
+            )
+        self.assertEqual(png_resp.status_code, 200)
+        self.assertTrue(png_resp.json()["key"].endswith(".png"))
 
         invalid_user = self.client.post("/uploads/presigned-url", json={"user_id": "../bad"})
         self.assertEqual(invalid_user.status_code, 422)

@@ -1,4 +1,6 @@
 from datetime import date, datetime
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -34,9 +36,10 @@ class WorkoutListResponse(BaseModel):
 
 
 class UploadUrlRequest(BaseModel):
-    """Request payload for creating an S3 pre-signed JPEG upload URL."""
+    """Request payload for creating an S3 pre-signed PNG or JPEG upload URL."""
 
     user_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    content_type: Literal["image/jpeg", "image/png"] = "image/jpeg"
 
 
 class UploadUrlResponse(BaseModel):

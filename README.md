@@ -6,11 +6,11 @@ strength-training workouts from app screenshots.
 ## What it does
 
 - Exposes HTTP endpoints for workout extraction, CRUD persistence, and S3 upload URLs.
-- Validates uploaded JPEG screenshots and enforces upload size limits.
+- Validates uploaded PNG and JPEG screenshots and enforces upload size limits.
 - Sends images to an AWS Bedrock vision model (or returns mock data when `MOCK_BEDROCK=true`).
 - Extracts workout date, exercise sets, weights, repetitions, set numbers, and unreadable regions using Pydantic schemas.
 - Persists extracted workouts in SQLite (local dev) or PostgreSQL (`docker-compose.yaml`).
-- Generates S3 pre-signed URLs for direct JPEG uploads when `S3_BUCKET` is configured.
+- Generates S3 pre-signed URLs for direct PNG or JPEG uploads when `S3_BUCKET` is configured.
 - Includes starter Terraform provider configuration in `src/infra/`.
 
 ## Project layout
@@ -34,7 +34,7 @@ strength-training workouts from app screenshots.
 
 - `GET /health` - liveness status, active database backend, and mock mode flag
 - `GET /ready` - readiness check verifying database connectivity
-- `POST /workouts/extract` - multipart JPEG upload (`file`), extracts and persists a workout
+- `POST /workouts/extract` - multipart PNG or JPEG upload (`file`), extracts and persists a workout
 - `GET /workouts` - list saved workouts (`limit`, `offset`)
 - `GET /workouts/{workout_id}` - fetch a saved workout by ID
 - `DELETE /workouts/{workout_id}` - delete a saved workout by ID

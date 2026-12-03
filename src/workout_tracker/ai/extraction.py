@@ -1,4 +1,5 @@
 from datetime import date
+from typing import Literal
 
 from botocore.exceptions import BotoCoreError, ClientError
 
@@ -7,22 +8,28 @@ from workout_tracker.config import Settings, get_settings
 from workout_tracker.schemas import SetEntry, WorkoutExtraction
 
 JPEG_MAGIC = b"\xff\xd8\xff"
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+
+ImageFormat = Literal["jpeg", "png"]
 
 
 class InvalidImageError(ValueError):
-    """Raised when uploaded image bytes are empty or not a valid JPEG."""
+    """Raised when uploaded image bytes are empty or not a valid PNG or JPEG."""
 
 
 class ExtractionError(RuntimeError):
     """Raised when Bedrock fails or returns an invalid extraction payload."""
 
 
-def validate_jpeg_bytes(image_bytes: bytes) -> None:
-    """Ensure the payload is non-empty and starts with a JPEG header."""
+def detect_image_format(image_bytes: bytes) -> ImageFormat:
+    """Validate non-empty image bytes and detect supported PNG or JPEG format."""
     if not image_bytes:
         raise InvalidImageError("Uploaded image is empty.")
-    if not image_bytes.startswith(JPEG_MAGIC):
-        raise InvalidImageError("Uploaded file must be a valid JPEG image.")
+    if image_bytes.startswith(PNG_MAGIC):
+        return "png"
+    if image_bytes.startswith(JPEG_MAGIC):
+        return "jpeg"
+    raise InvalidImageError("Uploaded file must be a valid PNG or JPEG image.")
 
 
 def _mock_extract_workout() -> WorkoutExtraction:
@@ -41,8 +48,8 @@ def extract_workout(
     image_bytes: bytes,
     app_settings: Settings | None = None,
 ) -> WorkoutExtraction:
-    """Extract structured workout sets from a JPEG screenshot via Bedrock or mock mode."""
-    validate_jpeg_bytes(image_bytes)
+    """Extract structured workout sets from a PNG or JPEG screenshot via Bedrock or mock mode."""
+    image_format = detect_image_format(image_bytes)
     active_settings = app_settings or get_settings()
 
     if active_settings.mock_bedrock:
@@ -64,7 +71,7 @@ def extract_workout(
                 {
                     "role": "user",
                     "content": [
-                        {"image": {"format": "jpeg", "source": {"bytes": image_bytes}}},
+                        {"image": {"format": image_format, "source": {"bytes": image_bytes}}},
                         {"text": "Extract every set you can read."},
                     ],
                 }

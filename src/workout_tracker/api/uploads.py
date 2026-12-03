@@ -14,23 +14,31 @@ class UploadConfigurationError(RuntimeError):
     """Raised when S3 upload settings are incomplete."""
 
 
+CONTENT_TYPE_EXTENSIONS = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+}
+
+
 def create_upload_url(
     user_id: str,
+    content_type: str = "image/jpeg",
     app_settings: Settings | None = None,
 ) -> dict[str, str]:
-    """Generate a pre-signed S3 PUT URL for direct JPEG screenshot uploads."""
+    """Generate a pre-signed S3 PUT URL for direct PNG or JPEG screenshot uploads."""
     active_settings = app_settings or get_settings()
     if not active_settings.s3_bucket:
         raise UploadConfigurationError("S3_BUCKET is not configured.")
 
+    ext = CONTENT_TYPE_EXTENSIONS.get(content_type, "jpg")
     s3 = get_boto3_client("s3", active_settings)
-    key = f"screenshots/{user_id}/{uuid4()}.jpg"
+    key = f"screenshots/{user_id}/{uuid4()}.{ext}"
     url = s3.generate_presigned_url(
         "put_object",
         Params={
             "Bucket": active_settings.s3_bucket,
             "Key": key,
-            "ContentType": "image/jpeg",
+            "ContentType": content_type,
         },
         ExpiresIn=300,
     )
@@ -42,9 +50,13 @@ def request_presigned_upload_url(
     payload: UploadUrlRequest,
     app_settings: Settings = Depends(get_settings),
 ) -> UploadUrlResponse:
-    """Issue a short-lived S3 pre-signed URL for a JPEG upload."""
+    """Issue a short-lived S3 pre-signed URL for a PNG or JPEG upload."""
     try:
-        result = create_upload_url(payload.user_id, app_settings=app_settings)
+        result = create_upload_url(
+            payload.user_id,
+            content_type=payload.content_type,
+            app_settings=app_settings,
+        )
     except UploadConfigurationError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

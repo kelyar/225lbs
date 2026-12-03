@@ -7,7 +7,7 @@ from workout_tracker.schemas import WorkoutListResponse, WorkoutRecord
 
 router = APIRouter(prefix="/workouts", tags=["workouts"])
 
-ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/jpg", "application/octet-stream"}
+ALLOWED_CONTENT_TYPES = {"image/png", "image/jpeg", "image/jpg", "application/octet-stream"}
 
 
 def _repo_dep(app_settings: Settings = Depends(get_settings)) -> WorkoutRepository:
@@ -20,11 +20,11 @@ async def extract_and_save_workout(
     app_settings: Settings = Depends(get_settings),
     repo: WorkoutRepository = Depends(_repo_dep),
 ) -> WorkoutRecord:
-    """Extract strength-training sets from an uploaded JPEG screenshot and save them."""
+    """Extract strength-training sets from an uploaded PNG or JPEG screenshot and save them."""
     if file.content_type and file.content_type.lower() not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Unsupported content type '{file.content_type}'. Upload a JPEG image.",
+            detail=f"Unsupported content type '{file.content_type}'. Upload a PNG or JPEG image.",
         )
 
     image_bytes = await file.read(app_settings.max_upload_bytes + 1)

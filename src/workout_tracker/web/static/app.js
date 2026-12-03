@@ -145,11 +145,14 @@ function setUiState(mode) {
       "Upload a workout screenshot and select Extract Workout. Detected exercises, weights, reps, and session totals will appear here.";
     setStatusChip("Awaiting Image", "chip-idle");
     els.btnExtract.disabled = true;
-    els.btnExtractLabel.textContent = "Select a JPEG to Extract";
+    els.btnExtractLabel.textContent = "Select a Screenshot to Extract";
     els.btnExtractArrow.hidden = true;
   } else if (mode === "preview") {
     els.fileBadge.hidden = false;
-    els.fileBadge.textContent = "JPEG READY";
+    const isPng =
+      selectedFile &&
+      (selectedFile.type === "image/png" || /\.png$/i.test(selectedFile.name));
+    els.fileBadge.textContent = isPng ? "PNG READY" : "JPEG READY";
     els.idleHeading.textContent = "Screenshot ready to scan";
     els.idleSub.textContent =
       "Select Extract Workout to run extraction and save this session.";
@@ -173,18 +176,18 @@ function setUiState(mode) {
     els.btnExtract.disabled = !selectedFile;
     els.btnExtractLabel.textContent = selectedFile
       ? "Re-run Extraction"
-      : "Select a JPEG to Extract";
+      : "Select a Screenshot to Extract";
     els.btnExtractArrow.hidden = !selectedFile;
   } else if (mode === "error") {
     els.fileBadge.hidden = true;
     els.idleHeading.textContent = "Upload could not be processed";
     els.idleSub.textContent =
-      "Fix the file format or size issue and upload a valid JPEG screenshot.";
+      "Fix the file format or size issue and upload a valid PNG or JPEG screenshot.";
     setStatusChip("Error", "chip-error");
     els.btnExtract.disabled = !selectedFile;
     els.btnExtractLabel.textContent = selectedFile
       ? "Retry Extraction"
-      : "Select a valid JPEG";
+      : "Select a valid PNG or JPEG";
     els.btnExtractArrow.hidden = !selectedFile;
   }
 }
@@ -377,19 +380,22 @@ function renderRecentList() {
 
 function validateSelectedFile(file) {
   if (!file) return null;
-  const isJpegMime = file.type === "image/jpeg" || file.type === "image/jpg";
-  const isJpegExt = /\.(jpe?g)$/i.test(file.name);
+  const isSupportedMime =
+    file.type === "image/png" ||
+    file.type === "image/jpeg" ||
+    file.type === "image/jpg";
+  const isSupportedExt = /\.(png|jpe?g)$/i.test(file.name);
 
-  if (!isJpegMime && !isJpegExt) {
+  if (!isSupportedMime && !isSupportedExt) {
     return {
       title: "Invalid Upload (400)",
-      detail: `Unsupported file "${file.name}" (${file.type || "unknown type"}). Upload a JPEG image.`,
+      detail: `Unsupported file "${file.name}" (${file.type || "unknown type"}). Upload a PNG or JPEG image.`,
     };
   }
   if (file.size === 0) {
     return {
       title: "Empty File (400)",
-      detail: "The selected image file is empty. Choose a valid JPEG screenshot.",
+      detail: "The selected image file is empty. Choose a valid PNG or JPEG screenshot.",
     };
   }
   if (file.size > MAX_UPLOAD_BYTES) {
@@ -452,7 +458,7 @@ async function readErrorDetail(response) {
 async function submitExtraction(event) {
   event.preventDefault();
   if (!selectedFile) {
-    showError("No File Selected", "Choose a JPEG screenshot before extracting.");
+    showError("No File Selected", "Choose a PNG or JPEG screenshot before extracting.");
     els.fileInput.focus();
     return;
   }

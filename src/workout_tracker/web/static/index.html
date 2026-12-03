@@ -36,7 +36,7 @@
           <span class="status-dot" aria-hidden="true"></span>
           <span id="health-text">Checking service…</span>
         </span>
-        <span class="meta-pill meta-pill-muted">JPEG · ≤10 MB</span>
+        <span class="meta-pill meta-pill-muted">PNG / JPEG · ≤10 MB</span>
       </div>
     </div>
   </header>
@@ -46,7 +46,7 @@
       <div>
         <p class="eyebrow">Upload &amp; Extract</p>
         <h1 id="main-heading" tabindex="-1">Log a session from screenshot</h1>
-        <p class="intro-copy">Drop a workout app JPEG to extract sets, loads, and reps automatically.</p>
+        <p class="intro-copy">Drop a workout app PNG or JPEG screenshot to extract sets, loads, and reps automatically.</p>
       </div>
     </div>
 
@@ -56,7 +56,7 @@
         <section class="panel" aria-labelledby="upload-panel-title">
           <div class="panel-header">
             <h2 id="upload-panel-title" class="panel-label">01 / Screenshot Input</h2>
-            <span id="file-badge" class="badge badge-neutral" hidden>JPEG READY</span>
+            <span id="file-badge" class="badge badge-neutral" hidden>IMAGE READY</span>
           </div>
 
           <form id="extract-form" action="/workouts/extract" method="post" enctype="multipart/form-data" novalidate class="upload-form">
@@ -64,7 +64,7 @@
               id="screenshot-file"
               name="file"
               type="file"
-              accept="image/jpeg,.jpg,.jpeg"
+              accept="image/png,image/jpeg,.png,.jpg,.jpeg"
               required
               aria-describedby="upload-hint upload-error"
               class="visually-hidden"
@@ -78,9 +78,9 @@
                   <line x1="12" y1="3" x2="12" y2="15" />
                 </svg>
               </span>
-              <span class="dropzone-title">Drop JPEG screenshot here</span>
+              <span class="dropzone-title">Drop PNG or JPEG screenshot here</span>
               <span class="dropzone-sub">or <span class="dropzone-link">browse files</span> from your device</span>
-              <span id="upload-hint" class="dropzone-specs">FORMAT: .JPG / .JPEG · MAX: 10 MB</span>
+              <span id="upload-hint" class="dropzone-specs">FORMAT: .PNG / .JPG / .JPEG · MAX: 10 MB</span>
             </label>
 
             <div id="preview-box" class="preview-box" hidden>
@@ -128,7 +128,7 @@
 
             <div class="form-actions">
               <button id="btn-extract" type="submit" class="btn-primary" disabled>
-                <span id="btn-extract-label">Select a JPEG to Extract</span>
+                <span id="btn-extract-label">Select a Screenshot to Extract</span>
                 <svg id="btn-extract-arrow" class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
                   <path d="M5 12h14" />
                   <path d="m12 5 7 7-7 7" />
