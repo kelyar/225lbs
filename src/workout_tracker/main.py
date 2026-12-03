@@ -8,6 +8,7 @@ from workout_tracker.api.workouts import router as workouts_router
 from workout_tracker.config import Settings, get_settings
 from workout_tracker.db import database_backend_name, get_repository
 from workout_tracker.schemas import HealthResponse
+from workout_tracker.web.routes import STATIC_DIR, HardenedStaticFiles, router as web_router
 
 
 @asynccontextmanager
@@ -63,6 +64,8 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
             database_backend=database_backend_name(current_settings.database_url),
         )
 
+    application.include_router(web_router)
+    application.mount("/static", HardenedStaticFiles(directory=STATIC_DIR), name="static")
     application.include_router(uploads_router)
     application.include_router(workouts_router)
     return application

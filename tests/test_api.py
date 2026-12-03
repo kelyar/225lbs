@@ -141,6 +141,28 @@ class WorkoutTrackerApiTests(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.headers.get("access-control-allow-origin"), "https://app.example.com")
 
+    def test_web_ui_and_static_assets(self) -> None:
+        page = self.client.get("/")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("text/html", page.headers.get("content-type", ""))
+        self.assertIn("Log a session from screenshot", page.text)
+        self.assertEqual(page.headers.get("x-content-type-options"), "nosniff")
+        self.assertEqual(page.headers.get("x-frame-options"), "DENY")
+        self.assertEqual(page.headers.get("cross-origin-resource-policy"), "same-origin")
+        csp = page.headers.get("content-security-policy", "")
+        self.assertIn("frame-ancestors 'none'", csp)
+        self.assertIn("require-trusted-types-for 'script'", csp)
+
+        css = self.client.get("/static/styles.css")
+        self.assertEqual(css.status_code, 200)
+        self.assertIn("text/css", css.headers.get("content-type", ""))
+        self.assertEqual(css.headers.get("x-content-type-options"), "nosniff")
+
+        js = self.client.get("/static/app.js")
+        self.assertEqual(js.status_code, 200)
+        self.assertIn("javascript", js.headers.get("content-type", ""))
+        self.assertEqual(js.headers.get("x-content-type-options"), "nosniff")
+
 
 if __name__ == "__main__":
     unittest.main()
