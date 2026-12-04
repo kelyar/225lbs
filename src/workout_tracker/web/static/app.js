@@ -212,10 +212,13 @@ function buildExerciseCard(exerciseName, sets, maxWeight) {
   titleWrap.append(accentBar, heading);
 
   const exerciseVolume = sets.reduce((sum, s) => sum + s.weight_kg * s.reps, 0);
+  const allBodyweight = sets.every((s) => s.weight_kg === 0);
   const summary = document.createElement("span");
   summary.className = "exercise-summary";
   const setWord = sets.length === 1 ? "set" : "sets";
-  summary.textContent = `${sets.length} ${setWord} · ${formatKg(exerciseVolume)} kg`;
+  summary.textContent = allBodyweight
+    ? `${sets.length} ${setWord} · BW`
+    : `${sets.length} ${setWord} · ${formatKg(exerciseVolume)} kg`;
 
   header.append(titleWrap, summary);
 
@@ -234,13 +237,10 @@ function buildExerciseCard(exerciseName, sets, maxWeight) {
     const load = document.createElement("span");
     load.className = "set-load";
 
+    const isBodyweight = s.weight_kg === 0;
     const weightEl = document.createElement("span");
     weightEl.className = "set-weight";
-    weightEl.textContent = formatKg(s.weight_kg);
-
-    const unitEl = document.createElement("span");
-    unitEl.className = "set-unit";
-    unitEl.textContent = "kg";
+    weightEl.textContent = isBodyweight ? "BW" : formatKg(s.weight_kg);
 
     const timesEl = document.createElement("span");
     timesEl.className = "set-times";
@@ -250,7 +250,14 @@ function buildExerciseCard(exerciseName, sets, maxWeight) {
     repsEl.className = "set-reps";
     repsEl.textContent = String(s.reps);
 
-    load.append(weightEl, unitEl, timesEl, repsEl);
+    if (isBodyweight) {
+      load.append(weightEl, timesEl, repsEl);
+    } else {
+      const unitEl = document.createElement("span");
+      unitEl.className = "set-unit";
+      unitEl.textContent = "kg";
+      load.append(weightEl, unitEl, timesEl, repsEl);
+    }
 
     const barTrack = document.createElement("span");
     barTrack.className = "set-bar-track";
@@ -258,13 +265,17 @@ function buildExerciseCard(exerciseName, sets, maxWeight) {
 
     const barFill = document.createElement("span");
     barFill.className = "set-bar-fill";
-    const pct = maxWeight > 0 ? Math.max(16, Math.round((s.weight_kg / maxWeight) * 100)) : 50;
+    const pct = isBodyweight
+      ? 12
+      : maxWeight > 0
+        ? Math.max(16, Math.round((s.weight_kg / maxWeight) * 100))
+        : 50;
     barFill.style.setProperty("--load-pct", `${pct}%`);
     barTrack.append(barFill);
 
     const volEl = document.createElement("span");
     volEl.className = "set-volume";
-    volEl.textContent = `${formatKg(s.weight_kg * s.reps)} kg`;
+    volEl.textContent = isBodyweight ? "BW" : `${formatKg(s.weight_kg * s.reps)} kg`;
 
     li.append(setPill, load, barTrack, volEl);
     return li;
@@ -292,7 +303,8 @@ function renderWorkoutRecord(record) {
 
   els.kpiVolume.textContent = `${formatKg(totalVolume)} kg`;
   els.kpiSets.textContent = String(record.sets.length);
-  els.kpiMax.textContent = `${formatKg(maxWeight)} kg`;
+  els.kpiMax.textContent =
+    maxWeight === 0 && record.sets.length > 0 ? "BW" : `${formatKg(maxWeight)} kg`;
 
   if (Array.isArray(record.unreadable_regions) && record.unreadable_regions.length > 0) {
     const warningNodes = record.unreadable_regions.map((region) => {
@@ -523,7 +535,13 @@ async function fetchHealth() {
       throw new Error(`HTTP ${response.status}`);
     }
     const data = await response.json();
-    const modeLabel = data.mock_bedrock ? "Mock mode" : "Live Bedrock";
+    const provider = data.extraction_provider || (data.mock_bedrock ? "mock" : "bedrock");
+    const providerLabels = {
+      ocr: "Local OCR",
+      bedrock: "AWS Bedrock",
+      mock: "Mock mode",
+    };
+    const modeLabel = providerLabels[provider] || provider;
     els.healthText.textContent = `${modeLabel} · ${data.database_backend}`;
     els.healthDot.dataset.state = "ok";
   } catch {

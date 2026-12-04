@@ -41,10 +41,16 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
             allow_headers=["*"],
         )
 
+    def _active_provider(current_settings: Settings) -> str:
+        if current_settings.mock_bedrock:
+            return "mock"
+        return current_settings.extraction_provider
+
     @application.get("/health", response_model=HealthResponse, tags=["health"])
     def health(current_settings: Settings = Depends(get_settings)) -> HealthResponse:
         return HealthResponse(
             status="ok",
+            extraction_provider=_active_provider(current_settings),
             mock_bedrock=current_settings.mock_bedrock,
             database_backend=database_backend_name(current_settings.database_url),
         )
@@ -60,6 +66,7 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
             ) from exc
         return HealthResponse(
             status="ready",
+            extraction_provider=_active_provider(current_settings),
             mock_bedrock=current_settings.mock_bedrock,
             database_backend=database_backend_name(current_settings.database_url),
         )

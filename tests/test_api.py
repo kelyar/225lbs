@@ -40,6 +40,7 @@ class WorkoutTrackerApiTests(unittest.TestCase):
             resp.json(),
             {
                 "status": "ok",
+                "extraction_provider": "mock",
                 "mock_bedrock": True,
                 "database_backend": "sqlite",
             },
@@ -88,6 +89,31 @@ class WorkoutTrackerApiTests(unittest.TestCase):
         self.assertEqual(create_resp.status_code, 201)
         created = create_resp.json()
         self.assertGreater(len(created["sets"]), 0)
+
+    def test_extract_with_local_ocr_provider(self) -> None:
+        ocr_settings = self.test_settings.model_copy(
+            update={"extraction_provider": "ocr", "mock_bedrock": False}
+        )
+        self.app.dependency_overrides[get_settings] = lambda: ocr_settings
+
+        health_resp = self.client.get("/health")
+        self.assertEqual(health_resp.status_code, 200)
+        self.assertEqual(health_resp.json()["extraction_provider"], "ocr")
+
+        with patch(
+            "workout_tracker.ai.ocr.run_tesseract_ocr",
+            return_value="2026-12-04\nBarbell Squat\n1 100 kg 5 reps\n",
+        ):
+            resp = self.client.post(
+                "/workouts/extract",
+                files={"file": ("squat.png", FAKE_PNG, "image/png")},
+            )
+        self.assertEqual(resp.status_code, 201)
+        body = resp.json()
+        self.assertEqual(body["workout_date"], "2026-12-04")
+        self.assertEqual(body["sets"][0]["exercise"], "Barbell Squat")
+        self.assertEqual(body["sets"][0]["weight_kg"], 100.0)
+        self.assertEqual(body["sets"][0]["reps"], 5)
 
     def test_extract_validation_errors(self) -> None:
         bad_mime = self.client.post(

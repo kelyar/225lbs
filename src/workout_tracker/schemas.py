@@ -5,10 +5,10 @@ from pydantic import BaseModel, Field
 
 
 class SetEntry(BaseModel):
-    """A single extracted strength-training set."""
+    """A single extracted strength-training set (weight_kg=0 for bodyweight)."""
 
     exercise: str
-    weight_kg: float = Field(gt=0)
+    weight_kg: float = Field(ge=0)
     reps: int = Field(gt=0, le=100)
     set_number: int | None = None
 
@@ -53,5 +53,6 @@ class HealthResponse(BaseModel):
     """Service health and runtime mode status."""
 
     status: str
+    extraction_provider: str
     mock_bedrock: bool
     database_backend: str

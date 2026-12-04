@@ -22,6 +22,17 @@ variable "image_tag" {
   default     = "latest"
 }
 
+variable "extraction_provider" {
+  description = "Workout screenshot extraction backend: ocr (in-container Tesseract), bedrock, or mock."
+  type        = string
+  default     = "ocr"
+
+  validation {
+    condition     = contains(["ocr", "bedrock", "mock"], var.extraction_provider)
+    error_message = "extraction_provider must be one of: ocr, bedrock, mock."
+  }
+}
+
 variable "vision_model_id" {
   description = "Bedrock vision model ID or inference profile ID."
   type        = string

@@ -3,6 +3,7 @@ from typing import Literal
 
 from botocore.exceptions import BotoCoreError, ClientError
 
+from workout_tracker.ai.ocr import OcrError, extract_workout_ocr
 from workout_tracker.aws import get_boto3_client
 from workout_tracker.config import Settings, get_settings
 from workout_tracker.schemas import SetEntry, WorkoutExtraction
@@ -48,12 +49,22 @@ def extract_workout(
     image_bytes: bytes,
     app_settings: Settings | None = None,
 ) -> WorkoutExtraction:
-    """Extract structured workout sets from a PNG or JPEG screenshot via Bedrock or mock mode."""
+    """Extract structured workout sets from a PNG or JPEG screenshot via OCR, Bedrock, or mock."""
     image_format = detect_image_format(image_bytes)
     active_settings = app_settings or get_settings()
 
-    if active_settings.mock_bedrock:
+    if active_settings.mock_bedrock or active_settings.extraction_provider == "mock":
         return _mock_extract_workout()
+
+    if active_settings.extraction_provider == "ocr":
+        try:
+            return extract_workout_ocr(
+                image_bytes,
+                tesseract_cmd=active_settings.tesseract_cmd,
+                lang=active_settings.ocr_lang,
+            )
+        except OcrError as exc:
+            raise ExtractionError(str(exc)) from exc
 
     bedrock = get_boto3_client("bedrock-runtime", active_settings)
     try:

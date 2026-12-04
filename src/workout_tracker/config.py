@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -10,6 +11,9 @@ class Settings(BaseSettings):
 
     aws_region: str = "us-east-1"
     aws_profile: str = ""
+    extraction_provider: Literal["ocr", "bedrock", "mock"] = "ocr"
+    tesseract_cmd: str = "tesseract"
+    ocr_lang: str = "eng"
     vision_model_id: str = "amazon.nova-lite-v1:0"
     embed_model_id: str = "amazon.titan-embed-text-v2:0"
     database_url: str = "sqlite:///./workouts.db"

@@ -7,7 +7,7 @@ strength-training workouts from app screenshots.
 
 - Exposes HTTP endpoints for workout extraction, CRUD persistence, and S3 upload URLs.
 - Validates uploaded PNG and JPEG screenshots and enforces upload size limits.
-- Sends images to an AWS Bedrock vision model (or returns mock data when `MOCK_BEDROCK=true`).
+- Extracts workouts locally in-container using lightweight open-source Tesseract OCR (`EXTRACTION_PROVIDER=ocr`, default — no images leave your server/VPC and no per-token LLM costs), or optionally via AWS Bedrock (`EXTRACTION_PROVIDER=bedrock`) or mock mode (`MOCK_BEDROCK=true`).
 - Extracts workout date, exercise sets, weights, repetitions, set numbers, and unreadable regions using Pydantic schemas.
 - Persists extracted workouts in SQLite (local dev) or PostgreSQL (`docker-compose.yaml`).
 - Generates S3 pre-signed URLs for direct PNG or JPEG uploads when `S3_BUCKET` is configured.
