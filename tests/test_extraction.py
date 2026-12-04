@@ -240,26 +240,75 @@ class ExtractionTests(unittest.TestCase):
         noisy_ocr = """
         | ses | Exercises Primary Muscles
         Set Exercise Name Time Rest Reps Weight Volume
+        G3) Wide-grip Lat Pull-down 0:36.0 0:33.5 10 59 kg 590 kg
+        (s) Bent-over Row with Dumbbell 0:35.8 1:28.2 8 26 kg 208 kg
         (6) Bent-over Row with Dumbbell 0:36.4 131.1 8 30 kg 240 kg
         @) Seated Cable Row 0:28.3 1:31.8 12 59 kg 708 kg
+        (10) Butterfly Stretch 0:23:0 1:30.1 10 45 kg 450 kg
         (93) incline Barbell Bench Press 0:29.9 2:36.1 10 50 kg 500 kg
         (17) Hyperextension 0:41.9 0:48.5 25 - “=
         Customize Charts
         """
         result = parse_workout_text(noisy_ocr)
-        self.assertEqual(len(result.sets), 4)
+        self.assertEqual(len(result.sets), 7)
         self.assertEqual(result.unreadable_regions, [])
-        self.assertEqual(result.sets[0].exercise, "Bent-over Row with Dumbbell")
-        self.assertEqual(result.sets[0].weight_kg, 30.0)
-        self.assertEqual(result.sets[0].reps, 8)
-        self.assertEqual(result.sets[1].exercise, "Seated Cable Row")
-        self.assertEqual(result.sets[1].weight_kg, 59.0)
-        self.assertEqual(result.sets[1].reps, 12)
-        self.assertEqual(result.sets[2].exercise, "Incline Barbell Bench Press")
-        self.assertEqual(result.sets[2].weight_kg, 50.0)
-        self.assertEqual(result.sets[3].exercise, "Hyperextension")
-        self.assertEqual(result.sets[3].weight_kg, 0.0)
-        self.assertEqual(result.sets[3].reps, 25)
+        self.assertEqual(result.sets[0].exercise, "Wide-grip Lat Pull-down")
+        self.assertEqual(result.sets[0].weight_kg, 59.0)
+        self.assertEqual(result.sets[1].exercise, "Bent-over Row with Dumbbell")
+        self.assertEqual(result.sets[1].weight_kg, 26.0)
+        self.assertEqual(result.sets[2].exercise, "Bent-over Row with Dumbbell")
+        self.assertEqual(result.sets[2].weight_kg, 30.0)
+        self.assertEqual(result.sets[2].reps, 8)
+        self.assertEqual(result.sets[3].exercise, "Seated Cable Row")
+        self.assertEqual(result.sets[3].weight_kg, 59.0)
+        self.assertEqual(result.sets[3].reps, 12)
+        self.assertEqual(result.sets[4].exercise, "Butterfly Stretch")
+        self.assertEqual(result.sets[4].weight_kg, 45.0)
+        self.assertEqual(result.sets[5].exercise, "Incline Barbell Bench Press")
+        self.assertEqual(result.sets[5].weight_kg, 50.0)
+        self.assertEqual(result.sets[6].exercise, "Hyperextension")
+        self.assertEqual(result.sets[6].weight_kg, 0.0)
+        self.assertEqual(result.sets[6].reps, 25)
+
+    def test_parse_workout_text_full_page_garmin_bodyweight_gear_and_footer(self) -> None:
+        full_page_ocr = """
+        Primary Muscles  Secondary Muscles  Untargeted Muscles
+        Sets  Exercises  Primary Muscles
+        Set  Exercise Name  Time  Rest  Reps  Weight  Volume
+        (1)  Barbell Bench Press  0:22.9  1:09.8  10  20 kg  200 kg
+        (4)  Barbell Bench Press  0:28.9  4:46.8  4  80 kg  320 kg
+        (12)  Cable Hammer Curl  0:38.4  1:32.2  12  10 kg  120 kg  Gear
+        (14)  Military Press  0:25.9  1:33.8  10  30 kg  300 kg
+        (17)  Crunch  0:38.9  1:18.3  15  Bodyweight  Bodyweight
+        (18)  Crunch  0:35.9  0:18.9  15  Bodyweight  Bodyweight
+        Customize Charts
+        Heart Rate
+        125 100 87 bpm Avg HR
+        Temperature
+        27.0 C Avg Temp
+        Timing
+        41:48 Total Time
+        Calories
+        64 Resting Calories
+        96 Active Calories
+        160 Calories
+        Workout Details
+        180 Total Reps
+        18 Total Sets
+        5990 kg Volume
+        """
+        result = parse_workout_text(full_page_ocr)
+        self.assertEqual(len(result.sets), 6)
+        self.assertEqual(result.unreadable_regions, [])
+        self.assertEqual(result.sets[2].exercise, "Cable Hammer Curl")
+        self.assertEqual(result.sets[2].weight_kg, 10.0)
+        self.assertEqual(result.sets[2].reps, 12)
+        self.assertEqual(result.sets[4].exercise, "Crunch")
+        self.assertEqual(result.sets[4].weight_kg, 0.0)
+        self.assertEqual(result.sets[4].reps, 15)
+        self.assertEqual(result.sets[5].exercise, "Crunch")
+        self.assertEqual(result.sets[5].weight_kg, 0.0)
+        self.assertEqual(result.sets[5].set_number, 2)
 
 
 if __name__ == "__main__":

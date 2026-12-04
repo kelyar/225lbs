@@ -93,7 +93,17 @@ IGNORED_HEADERS = {
     "cooldown",
     "customize charts",
     "primary muscles",
+    "secondary muscles",
+    "untargeted muscles",
+    "gear",
 }
+
+# Section headings that appear below the sets table in full-page Garmin Connect screenshots.
+GARMIN_FOOTER_SECTION_RE = re.compile(
+    r"^(?:customize\s+charts|heart\s+rate|temperature|timing|self\s*evaluation|"
+    r"training\s+effect|workout\s+details|time\s+in\s+zones|calories)\b",
+    re.IGNORECASE,
+)
 
 DATE_ISO_RE = re.compile(r"\b(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b")
 DATE_DMY_RE = re.compile(r"\b(\d{1,2})[-/.](\d{1,2})[-/.](20\d{2})\b")
@@ -118,10 +128,11 @@ TABLE_HEADER_RE = re.compile(
 )
 
 # Garmin Connect / desktop wide table row:
-# "[marker] Exercise Name  0:37.0  1:11.0  10  59 kg  590 kg" (or "-- --" for bodyweight)
-TIME_TOKEN = r"(?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d)?"
+# "[marker] Exercise Name  0:37.0  1:11.0  10  59 kg  590 kg" (or "-- --" / "Bodyweight Bodyweight")
+TIME_TOKEN = r"(?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,:]\d)?"
 REST_TOKEN = rf"(?:{TIME_TOKEN}|\d{{3,4}}[.,]\d)"
 DASH_TOKEN = r"(?:--+|—|–|-)"
+BODYWEIGHT_TOKEN = r"(?:body\s*weight|bw)"
 DASH_NOISE_TOKEN = r"(?:[-—–_~=\"“”'`]{1,4})"
 WEIGHT_TOKEN = r"\d[\d,]*(?:[.,]\d+)?\s*(?:kg|kgs|lb|lbs)?"
 GARMIN_TABLE_ROW_RE = re.compile(
@@ -129,13 +140,14 @@ GARMIN_TABLE_ROW_RE = re.compile(
     rf"(?P<duration>{TIME_TOKEN})"
     rf"(?:\s+(?P<rest>{REST_TOKEN}|{DASH_TOKEN}))?\s+"
     rf"(?P<reps>\d{{1,3}}|{DASH_TOKEN})\s+"
-    rf"(?P<weight>{WEIGHT_TOKEN}|{DASH_TOKEN})"
-    rf"(?:\s+(?P<volume>{WEIGHT_TOKEN}|{DASH_NOISE_TOKEN}))?$",
+    rf"(?P<weight>{WEIGHT_TOKEN}|{BODYWEIGHT_TOKEN}|{DASH_TOKEN})"
+    rf"(?:\s+(?P<volume>{WEIGHT_TOKEN}|{BODYWEIGHT_TOKEN}|{DASH_NOISE_TOKEN}))?"
+    rf"(?:\s+(?:gear))?$",
     re.IGNORECASE,
 )
 WEIGHT_VALUE_UNIT_RE = re.compile(r"^(\d[\d,]*(?:[.,]\d+)?)\s*(kg|kgs|lb|lbs)?$", re.IGNORECASE)
 LEADING_SET_MARKER_RE = re.compile(
-    r"^(?:[\u2460-\u2473\u24ea]|\(\s*\d{1,2}\s*\)|\[\s*\d{1,2}\s*\]|\d{1,2}[.)]?|[©®@OQ0][)\]]?|[A-Za-z0-9][)\]])\s+"
+    r"^(?:[\u2460-\u2473\u24ea]|\(\s*[A-Za-z0-9]{1,2}\s*\)|\[\s*[A-Za-z0-9]{1,2}\s*\]|\d{1,2}[.)]?|[©®@OQ0][)\]]?|[A-Za-z0-9©®@]{1,2}[)\]])\s+"
 )
 
 # Shorthand "3 x 8 @ 80 kg" or "3x8 80kg" or "3 x 8 - 80 lbs"
@@ -206,7 +218,7 @@ def _preprocess_for_ocr(image_bytes: bytes) -> bytes:
             max_dim = max(width, height)
             if max_dim < 1600:
                 scale = 3
-            elif max_dim < 2400:
+            elif max_dim < 3200:
                 scale = 2
             else:
                 scale = 1
@@ -444,6 +456,7 @@ def parse_workout_text(ocr_text: str, *, today: date | None = None) -> WorkoutEx
     current_exercise: str | None = None
     active_unit = "kg"
     per_exercise_count: dict[str, int] = {}
+    saw_garmin_table = False
 
     def add_set(
         exercise: str,
@@ -473,6 +486,10 @@ def parse_workout_text(ocr_text: str, *, today: date | None = None) -> WorkoutEx
         if not line:
             continue
 
+        # 0. Stop parsing once we hit post-table charts/stats in full-page Garmin screenshots.
+        if saw_garmin_table and GARMIN_FOOTER_SECTION_RE.match(line):
+            break
+
         # 1. Table column headers (e.g. "Set  Exercise Name  Time  Rest  Reps  Weight  Volume")
         header_unit = _detect_table_header_unit(line)
         if header_unit is not None:
@@ -486,6 +503,7 @@ def parse_workout_text(ocr_text: str, *, today: date | None = None) -> WorkoutEx
         if m:
             exercise_name = _clean_exercise_name(_strip_leading_set_marker(m.group("exercise")))
             if _looks_like_exercise_header(exercise_name):
+                saw_garmin_table = True
                 current_exercise = exercise_name
                 reps_token = m.group("reps").strip()
                 weight_token = m.group("weight").strip()
@@ -495,7 +513,9 @@ def parse_workout_text(ocr_text: str, *, today: date | None = None) -> WorkoutEx
                     continue
 
                 reps = int(reps_token)
-                if re.fullmatch(DASH_TOKEN, weight_token):
+                if re.fullmatch(DASH_TOKEN, weight_token) or re.fullmatch(
+                    BODYWEIGHT_TOKEN, weight_token, re.IGNORECASE
+                ):
                     weight_kg = 0.0
                     is_bodyweight = True
                 else:

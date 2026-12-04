@@ -373,9 +373,9 @@ function renderRecentList() {
 
     const uniqueExercises = [...new Set(record.sets.map((s) => s.exercise))];
     const exercisesSpan = document.createElement("span");
-    exercisesSpan.className = "recent-exercises truncate";
+    exercisesSpan.className = "recent-exercises";
     exercisesSpan.textContent =
-      uniqueExercises.length > 0 ? uniqueExercises.join(", ") : "No exercises";
+      uniqueExercises.length > 0 ? uniqueExercises.join(" · ") : "No exercises";
 
     const totalVolume = record.sets.reduce((sum, s) => sum + s.weight_kg * s.reps, 0);
     const statsSpan = document.createElement("span");

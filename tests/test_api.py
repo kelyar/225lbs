@@ -190,6 +190,8 @@ class WorkoutTrackerApiTests(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertIn("text/html", page.headers.get("content-type", ""))
         self.assertIn("Log a session from screenshot", page.text)
+        self.assertIn("/static/styles.css?v=", page.text)
+        self.assertIn("/static/app.js?v=", page.text)
         self.assertEqual(page.headers.get("x-content-type-options"), "nosniff")
         self.assertEqual(page.headers.get("x-frame-options"), "DENY")
         self.assertEqual(page.headers.get("cross-origin-resource-policy"), "same-origin")
