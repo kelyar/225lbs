@@ -3,8 +3,20 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TF_DIR="${ROOT_DIR}/src/infra"
+TFVARS_FILE="${TF_DIR}/terraform.tfvars"
+
+if [[ -z "${AWS_REGION:-}" && -f "${TFVARS_FILE}" ]]; then
+  AWS_REGION="$(sed -nE 's/^[[:space:]]*aws_region[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "${TFVARS_FILE}" | head -n 1)"
+fi
 AWS_REGION="${AWS_REGION:-us-east-1}"
-IMAGE_TAG="${IMAGE_TAG:-$(git -C "${ROOT_DIR}" rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M%S)}"
+
+if [[ -z "${IMAGE_TAG:-}" ]]; then
+  GIT_SHA="$(git -C "${ROOT_DIR}" rev-parse --short HEAD 2>/dev/null || echo "local")"
+  TIMESTAMP="$(date +%Y%m%d%H%M%S)"
+  IMAGE_TAG="${GIT_SHA}-${TIMESTAMP}"
+fi
+
+echo "==> Region: ${AWS_REGION} | Image tag: ${IMAGE_TAG}"
 
 echo "==> Initializing Terraform in ${TF_DIR}"
 terraform -chdir="${TF_DIR}" init
@@ -30,6 +42,17 @@ terraform -chdir="${TF_DIR}" apply -auto-approve \
   -var="aws_region=${AWS_REGION}" \
   -var="image_tag=${IMAGE_TAG}"
 
+ECS_CLUSTER="$(terraform -chdir="${TF_DIR}" output -raw ecs_cluster_name)"
+ECS_SERVICE="$(terraform -chdir="${TF_DIR}" output -raw ecs_service_name)"
 API_URL="$(terraform -chdir="${TF_DIR}" output -raw api_url)"
+
+echo "==> Waiting for ECS service ${ECS_SERVICE} to stabilize..."
+aws ecs wait services-stable \
+  --region "${AWS_REGION}" \
+  --cluster "${ECS_CLUSTER}" \
+  --services "${ECS_SERVICE}"
+
 echo "==> Deployment complete: ${API_URL}"
-echo "==> Smoke check: curl ${API_URL}/ready"
+echo "==> Health check:"
+curl -fsS "${API_URL}/health" || true
+echo ""
