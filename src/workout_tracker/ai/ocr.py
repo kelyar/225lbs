@@ -147,7 +147,16 @@ GARMIN_TABLE_ROW_RE = re.compile(
 )
 WEIGHT_VALUE_UNIT_RE = re.compile(r"^(\d[\d,]*(?:[.,]\d+)?)\s*(kg|kgs|lb|lbs)?$", re.IGNORECASE)
 LEADING_SET_MARKER_RE = re.compile(
-    r"^(?:[\u2460-\u2473\u24ea]|\(\s*[A-Za-z0-9]{1,2}\s*\)|\[\s*[A-Za-z0-9]{1,2}\s*\]|\d{1,2}[.)]?|[©®@OQ0][)\]]?|[A-Za-z0-9©®@]{1,2}[)\]])\s+"
+    r"^(?:"
+    r"[\u2460-\u2473\u24ea]"
+    r"|\(\s*[^()\s]{0,3}\s*\)"
+    r"|\[\s*[^\[\]\s]{0,3}\s*\]"
+    r"|\d{1,2}[.)]?"
+    r"|[©®@°•○◯●◉◎][A-Za-z0-9©®@°•)\]]{0,3}"
+    r"|[A-Za-z0-9©®@]{1,2}[©®@][)\]]?"
+    r"|[OQ0][)\]]?"
+    r"|[A-Za-z0-9©®@]{1,2}[)\]]"
+    r")\s+"
 )
 
 # Shorthand "3 x 8 @ 80 kg" or "3x8 80kg" or "3 x 8 - 80 lbs"

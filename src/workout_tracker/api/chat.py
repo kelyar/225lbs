@@ -1,11 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
-from workout_tracker.ai.chat import ChatError, generate_coach_reply
+from workout_tracker.ai.chat import ChatError, generate_coach_reply, generate_coach_summary
 from workout_tracker.analytics import build_suggested_prompts, compute_workout_analytics
 from workout_tracker.config import Settings, get_settings
 from workout_tracker.db import WorkoutRepository, get_repository
 from workout_tracker.schemas import (
     ChatHistoryResponse,
+    ChatMessage,
     ChatSendRequest,
     ChatSendResponse,
     WorkoutAnalytics,
@@ -92,6 +93,33 @@ def send_workout_chat_message(
     user_msg = repo.add_chat_message(workout_id, "user", cleaned)
     assistant_msg = repo.add_chat_message(workout_id, "assistant", reply_text)
     return ChatSendResponse(user_message=user_msg, assistant_message=assistant_msg)
+
+
+@router.post("/{workout_id}/chat/summary", response_model=ChatMessage)
+def generate_workout_chat_summary(
+    workout_id: str,
+    app_settings: Settings = Depends(get_settings),
+    repo: WorkoutRepository = Depends(_repo_dep),
+) -> ChatMessage:
+    """Generate and persist an automatic post-workout summary if the chat is empty."""
+    workout, all_workouts = _require_workout_and_history(workout_id, repo)
+    existing = repo.list_chat_messages(workout_id)
+    if existing:
+        first_assistant = next((m for m in existing if m.role == "assistant"), existing[0])
+        return first_assistant
+
+    analytics = compute_workout_analytics(workout, all_workouts)
+    try:
+        summary_text = generate_coach_summary(
+            workout=workout,
+            analytics=analytics,
+            all_workouts=all_workouts,
+            app_settings=app_settings,
+        )
+    except ChatError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+
+    return repo.add_chat_message(workout_id, "assistant", summary_text)
 
 
 @router.delete("/{workout_id}/chat", status_code=status.HTTP_204_NO_CONTENT)

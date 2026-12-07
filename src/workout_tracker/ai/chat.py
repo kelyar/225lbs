@@ -125,7 +125,9 @@ def _format_bedrock_messages(
     formatted: list[dict[str, Any]] = []
     for role, text in raw_turns:
         if not formatted and role != "user":
-            continue
+            formatted.append(
+                {"role": "user", "content": [{"text": "Summarize my workout and progression."}]}
+            )
         if formatted and formatted[-1]["role"] == role:
             formatted[-1]["content"][0]["text"] += f"\n\n{text}"
         else:
@@ -182,12 +184,36 @@ def _extract_text(blocks: list[dict[str, Any]]) -> str:
     return "\n\n".join(parts)
 
 
+AUTO_SUMMARY_PROMPT = (
+    "Give a concise, encouraging post-workout summary right after parsing. "
+    "Start with a short motivating opening line (for example celebrating PRs or solid progress). "
+    "Highlight total volume, any PRs or progression deltas vs. previous sessions, key e1RM or "
+    "exercise trends, and 1-2 specific targets for the next session."
+)
+
+
+def _mock_coach_opening(analytics: WorkoutAnalytics) -> str:
+    if analytics.pr_count > 0:
+        pr_word = "a new PR" if analytics.pr_count == 1 else f"{analytics.pr_count} new PRs"
+        return f"Good job! You hit {pr_word} today."
+    if any(ex.trend == "progressing" for ex in analytics.exercises):
+        return "Good job! Solid load progression today."
+    if any(ex.trend == "deload_or_drop" for ex in analytics.exercises):
+        return "Session logged — looks like a lighter day compared to your last workout."
+    return "Good job logging today's session!"
+
+
 def _mock_coach_reply(
     workout: WorkoutRecord,
     analytics: WorkoutAnalytics,
     user_message: str,
+    *,
+    is_auto_summary: bool = False,
 ) -> str:
     lines: list[str] = []
+    if is_auto_summary:
+        lines.append(_mock_coach_opening(analytics))
+
     date_label = workout.workout_date.isoformat() if workout.workout_date else "this session"
     lines.append(
         f"Session snapshot ({date_label}): {analytics.total_sets} sets, "
@@ -253,12 +279,19 @@ def generate_coach_reply(
     user_message: str,
     all_workouts: list[WorkoutRecord],
     app_settings: Settings | None = None,
+    *,
+    is_auto_summary: bool = False,
 ) -> str:
     """Generate a grounded coaching reply using Bedrock Converse or mock mode."""
     active_settings = app_settings or get_settings()
 
     if active_settings.mock_bedrock or active_settings.extraction_provider == "mock":
-        return _mock_coach_reply(workout, analytics, user_message)
+        return _mock_coach_reply(
+            workout,
+            analytics,
+            user_message,
+            is_auto_summary=is_auto_summary,
+        )
 
     model_id = active_settings.chat_model_id or active_settings.vision_model_id
     bedrock = get_boto3_client("bedrock-runtime", active_settings)
@@ -311,3 +344,21 @@ def generate_coach_reply(
         messages.append({"role": "user", "content": tool_results})
 
     raise ChatError("Bedrock chat exceeded maximum tool-use rounds without a final response.")
+
+
+def generate_coach_summary(
+    workout: WorkoutRecord,
+    analytics: WorkoutAnalytics,
+    all_workouts: list[WorkoutRecord],
+    app_settings: Settings | None = None,
+) -> str:
+    """Generate an automatic encouraging post-workout summary right after parsing."""
+    return generate_coach_reply(
+        workout=workout,
+        analytics=analytics,
+        history=[],
+        user_message=AUTO_SUMMARY_PROMPT,
+        all_workouts=all_workouts,
+        app_settings=app_settings,
+        is_auto_summary=True,
+    )

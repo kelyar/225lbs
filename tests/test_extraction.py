@@ -310,6 +310,35 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual(result.sets[5].weight_kg, 0.0)
         self.assertEqual(result.sets[5].set_number, 2)
 
+    def test_parse_workout_text_strips_circled_set_icon_ocr_artifacts(self) -> None:
+        noisy_icons_ocr = """
+        Set  Exercise Name  Time  Rest  Reps  Weight  Volume
+        ()  Barbell Bench Press  0:22.9  1:09.8  10  20 kg  200 kg
+        Q  Barbell Bench Press  0:24.5  2:13.4  10  50 kg  500 kg
+        @®  Cable Hammer Curl  0:28.7  1:16.2  12  10 kg  120 kg
+        ©®  Suspension Tricep Press  0:25.3  1:38.5  10  59 kg  590 kg
+        (@)  Military Press  0:25.9  1:33.8  10  30 kg  300 kg
+        (1)  3/4 Squat  0:30.0  1:20.0  8  80 kg  640 kg
+        (2)  T-Bar Row  0:28.0  1:15.0  10  45 kg  450 kg
+        """
+        result = parse_workout_text(noisy_icons_ocr)
+        self.assertEqual(len(result.sets), 7)
+        self.assertEqual(result.unreadable_regions, [])
+        self.assertEqual(
+            [s.exercise for s in result.sets],
+            [
+                "Barbell Bench Press",
+                "Barbell Bench Press",
+                "Cable Hammer Curl",
+                "Suspension Tricep Press",
+                "Military Press",
+                "3/4 Squat",
+                "T-Bar Row",
+            ],
+        )
+        self.assertEqual(result.sets[0].set_number, 1)
+        self.assertEqual(result.sets[1].set_number, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

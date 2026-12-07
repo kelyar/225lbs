@@ -74,6 +74,33 @@ class WorkoutChatTests(unittest.TestCase):
         after_clear = self.client.get(f"/workouts/{workout_id}/chat").json()
         self.assertEqual(after_clear["messages"], [])
 
+    def test_auto_summary_is_idempotent_and_preserved_for_followups(self) -> None:
+        workout_id = self._create_workout()
+
+        summary_resp = self.client.post(f"/workouts/{workout_id}/chat/summary")
+        self.assertEqual(summary_resp.status_code, 200)
+        summary_msg = summary_resp.json()
+        self.assertEqual(summary_msg["role"], "assistant")
+        self.assertIn("Good job", summary_msg["content"])
+        self.assertIn("Bench Press", summary_msg["content"])
+
+        # Calling summary again returns the same persisted message without duplicating.
+        second_resp = self.client.post(f"/workouts/{workout_id}/chat/summary")
+        self.assertEqual(second_resp.status_code, 200)
+        self.assertEqual(second_resp.json()["id"], summary_msg["id"])
+
+        history = self.client.get(f"/workouts/{workout_id}/chat").json()["messages"]
+        self.assertEqual(len(history), 1)
+
+        # Follow-up question works seamlessly after an opening assistant summary.
+        followup = self.client.post(
+            f"/workouts/{workout_id}/chat",
+            json={"message": "What weight next?"},
+        )
+        self.assertEqual(followup.status_code, 200)
+        history_after = self.client.get(f"/workouts/{workout_id}/chat").json()["messages"]
+        self.assertEqual(len(history_after), 3)
+
     def test_bedrock_chat_tool_use_and_errors(self) -> None:
         workout_id = self._create_workout()
 

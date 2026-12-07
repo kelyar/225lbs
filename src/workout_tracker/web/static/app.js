@@ -212,7 +212,7 @@ function setUiState(mode) {
   }
 }
 
-function buildExerciseCard(exerciseName, sets, maxWeight) {
+function buildExerciseCard(exerciseName, sets) {
   const article = document.createElement("article");
   article.className = "exercise-card";
 
@@ -279,25 +279,11 @@ function buildExerciseCard(exerciseName, sets, maxWeight) {
       load.append(weightEl, unitEl, timesEl, repsEl);
     }
 
-    const barTrack = document.createElement("span");
-    barTrack.className = "set-bar-track";
-    barTrack.setAttribute("aria-hidden", "true");
-
-    const barFill = document.createElement("span");
-    barFill.className = "set-bar-fill";
-    const pct = isBodyweight
-      ? 12
-      : maxWeight > 0
-        ? Math.max(16, Math.round((s.weight_kg / maxWeight) * 100))
-        : 50;
-    barFill.style.setProperty("--load-pct", `${pct}%`);
-    barTrack.append(barFill);
-
     const volEl = document.createElement("span");
     volEl.className = "set-volume";
     volEl.textContent = isBodyweight ? "BW" : `${formatKg(s.weight_kg * s.reps)} kg`;
 
-    li.append(setPill, load, barTrack, volEl);
+    li.append(setPill, load, volEl);
     return li;
   });
 
@@ -306,7 +292,7 @@ function buildExerciseCard(exerciseName, sets, maxWeight) {
   return article;
 }
 
-function renderWorkoutRecord(record) {
+function renderWorkoutRecord(record, { autoSummarize = false } = {}) {
   currentRecord = record;
 
   const dateText = record.workout_date || "Undated";
@@ -340,7 +326,7 @@ function renderWorkoutRecord(record) {
   }
 
   const grouped = groupByExercise(record.sets);
-  const cards = grouped.map(([name, sets]) => buildExerciseCard(name, sets, maxWeight));
+  const cards = grouped.map(([name, sets]) => buildExerciseCard(name, sets));
   els.exercisesContainer.replaceChildren(...cards);
 
   els.jsonCode.textContent = JSON.stringify(record, null, 2);
@@ -348,7 +334,7 @@ function renderWorkoutRecord(record) {
 
   setUiState("result");
   renderRecentList();
-  loadWorkoutCoach(record.id);
+  loadWorkoutCoach(record.id, { autoSummarize });
 }
 
 const TREND_LABELS = {
@@ -510,13 +496,13 @@ function buildMessageNode(msg, isPending = false) {
   return li;
 }
 
-function renderChatMessages(pendingUserText = null) {
+function renderChatMessages({ pendingUserText = null, pendingAssistantText = null } = {}) {
   const nodes = chatMessages.map((m) => buildMessageNode(m));
   if (pendingUserText) {
     nodes.push(buildMessageNode({ role: "user", content: pendingUserText }));
-    nodes.push(
-      buildMessageNode({ role: "assistant", content: "Analyzing workout dynamics…" }, true)
-    );
+  }
+  if (pendingAssistantText) {
+    nodes.push(buildMessageNode({ role: "assistant", content: pendingAssistantText }, true));
   }
 
   if (nodes.length === 0) {
@@ -534,7 +520,7 @@ function renderChatMessages(pendingUserText = null) {
   els.coachThreadWrap.scrollTop = els.coachThreadWrap.scrollHeight;
 }
 
-async function loadWorkoutCoach(workoutId) {
+async function loadWorkoutCoach(workoutId, { autoSummarize = false } = {}) {
   chatAbortController?.abort();
   chatAbortController = new AbortController();
   const signal = AbortSignal.any([
@@ -564,11 +550,56 @@ async function loadWorkoutCoach(workoutId) {
     renderChatMessages();
     els.coachStatus.textContent = "Ready";
     els.coachStatus.className = "status-chip chip-ok";
+
+    if (autoSummarize && chatMessages.length === 0) {
+      await requestAutoSummary(workoutId);
+    }
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") return;
     showCoachError("Coach Error", "Could not load workout dynamics.");
     els.coachStatus.textContent = "Error";
     els.coachStatus.className = "status-chip chip-error";
+  }
+}
+
+async function requestAutoSummary(workoutId) {
+  if (!currentRecord || currentRecord.id !== workoutId || chatBusy) return;
+
+  clearCoachError();
+  setCoachBusy(true);
+  renderChatMessages({ pendingAssistantText: "Analyzing your workout and progression…" });
+
+  chatAbortController?.abort();
+  chatAbortController = new AbortController();
+  const signal = AbortSignal.any([
+    chatAbortController.signal,
+    AbortSignal.timeout(EXTRACT_TIMEOUT_MS),
+  ]);
+
+  try {
+    const response = await fetch(`/workouts/${encodeURIComponent(workoutId)}/chat/summary`, {
+      method: "POST",
+      signal,
+    });
+    if (!response.ok) {
+      showCoachError(`Coach Summary Failed (${response.status})`, await readErrorDetail(response));
+      renderChatMessages();
+      return;
+    }
+    const summaryMessage = await response.json();
+    if (!currentRecord || currentRecord.id !== workoutId) return;
+
+    if (!chatMessages.some((m) => m.id === summaryMessage.id)) {
+      chatMessages = [...chatMessages, summaryMessage];
+    }
+    renderChatMessages();
+    announce("Workout coach summary ready.");
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") return;
+    showCoachError("Network Error", "Could not generate initial workout summary.");
+    renderChatMessages();
+  } finally {
+    setCoachBusy(false);
   }
 }
 
@@ -579,7 +610,10 @@ async function submitCoachQuestion(rawText) {
 
   clearCoachError();
   setCoachBusy(true);
-  renderChatMessages(text);
+  renderChatMessages({
+    pendingUserText: text,
+    pendingAssistantText: "Analyzing workout dynamics…",
+  });
 
   const workoutId = currentRecord.id;
   chatAbortController?.abort();
@@ -815,7 +849,7 @@ async function submitExtraction(event) {
     }
 
     const record = await response.json();
-    renderWorkoutRecord(record);
+    renderWorkoutRecord(record, { autoSummarize: true });
     await fetchRecentWorkouts();
     announce(`Workout extracted and saved with ${record.sets.length} sets.`);
   } catch (err) {
