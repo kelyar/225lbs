@@ -2,7 +2,7 @@ import hashlib
 from pathlib import Path
 
 from fastapi import APIRouter
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -42,12 +42,30 @@ def _render_index_html() -> str:
     html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
     css_v = _asset_hash("styles.css")
     js_v = _asset_hash("app.js")
-    return html.replace(
-        'href="/static/styles.css"',
-        f'href="/static/styles.css?v={css_v}"',
-    ).replace(
-        'src="/static/app.js"',
-        f'src="/static/app.js?v={js_v}"',
+    svg_v = _asset_hash("favicon.svg")
+    ico_v = _asset_hash("favicon.ico")
+    apple_v = _asset_hash("apple-touch-icon.png")
+    return (
+        html.replace(
+            'href="/static/styles.css"',
+            f'href="/static/styles.css?v={css_v}"',
+        )
+        .replace(
+            'src="/static/app.js"',
+            f'src="/static/app.js?v={js_v}"',
+        )
+        .replace(
+            'href="/static/favicon.svg"',
+            f'href="/static/favicon.svg?v={svg_v}"',
+        )
+        .replace(
+            'href="/favicon.ico"',
+            f'href="/favicon.ico?v={ico_v}"',
+        )
+        .replace(
+            'href="/static/apple-touch-icon.png"',
+            f'href="/static/apple-touch-icon.png?v={apple_v}"',
+        )
     )
 
 
@@ -68,4 +86,18 @@ def index_page() -> HTMLResponse:
     return HTMLResponse(
         content=_render_index_html(),
         headers=WEB_SECURITY_HEADERS,
+    )
+
+
+@router.get("/favicon.ico")
+def favicon_ico() -> FileResponse:
+    """Serve the root ICO favicon fallback with hardened headers."""
+    return FileResponse(
+        path=STATIC_DIR / "favicon.ico",
+        media_type="image/x-icon",
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Cross-Origin-Resource-Policy": "same-origin",
+            "Cache-Control": "no-cache",
+        },
     )

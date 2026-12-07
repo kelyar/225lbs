@@ -192,6 +192,9 @@ class WorkoutTrackerApiTests(unittest.TestCase):
         self.assertIn("Log a session from screenshot", page.text)
         self.assertIn("/static/styles.css?v=", page.text)
         self.assertIn("/static/app.js?v=", page.text)
+        self.assertIn("/static/favicon.svg?v=", page.text)
+        self.assertIn("/favicon.ico?v=", page.text)
+        self.assertIn("/static/apple-touch-icon.png?v=", page.text)
         self.assertEqual(page.headers.get("x-content-type-options"), "nosniff")
         self.assertEqual(page.headers.get("x-frame-options"), "DENY")
         self.assertEqual(page.headers.get("cross-origin-resource-policy"), "same-origin")
@@ -208,6 +211,21 @@ class WorkoutTrackerApiTests(unittest.TestCase):
         self.assertEqual(js.status_code, 200)
         self.assertIn("javascript", js.headers.get("content-type", ""))
         self.assertEqual(js.headers.get("x-content-type-options"), "nosniff")
+
+        svg_icon = self.client.get("/static/favicon.svg")
+        self.assertEqual(svg_icon.status_code, 200)
+        self.assertIn("image/svg+xml", svg_icon.headers.get("content-type", ""))
+        self.assertEqual(svg_icon.headers.get("x-content-type-options"), "nosniff")
+
+        ico_icon = self.client.get("/favicon.ico")
+        self.assertEqual(ico_icon.status_code, 200)
+        self.assertIn("image/x-icon", ico_icon.headers.get("content-type", ""))
+        self.assertEqual(ico_icon.headers.get("x-content-type-options"), "nosniff")
+
+        apple_icon = self.client.get("/static/apple-touch-icon.png")
+        self.assertEqual(apple_icon.status_code, 200)
+        self.assertIn("image/png", apple_icon.headers.get("content-type", ""))
+        self.assertEqual(apple_icon.headers.get("x-content-type-options"), "nosniff")
 
 
 if __name__ == "__main__":
