@@ -7,7 +7,13 @@ from typing import Iterator
 from uuid import uuid4
 
 from workout_tracker.config import Settings, get_settings
-from workout_tracker.schemas import SetEntry, WorkoutExtraction, WorkoutRecord
+from workout_tracker.schemas import (
+    ChatMessage,
+    ChatRole,
+    SetEntry,
+    WorkoutExtraction,
+    WorkoutRecord,
+)
 
 SCHEMA_STATEMENTS = (
     """
@@ -28,6 +34,19 @@ SCHEMA_STATEMENTS = (
         reps INTEGER NOT NULL,
         set_number INTEGER
     )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS chat_messages (
+        id TEXT PRIMARY KEY,
+        workout_id TEXT NOT NULL REFERENCES workouts(id) ON DELETE CASCADE,
+        role TEXT NOT NULL,
+        content TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_chat_messages_workout_created
+    ON chat_messages (workout_id, created_at)
     """,
 )
 
@@ -239,6 +258,59 @@ class WorkoutRepository:
             cur = conn.cursor()
             cur.execute(self._sql("DELETE FROM workouts WHERE id = ?", p), (workout_id,))
             return cur.rowcount > 0
+
+    def list_chat_messages(self, workout_id: str) -> list[ChatMessage]:
+        """Return persisted chat messages for a workout ordered oldest first."""
+        with self._connection() as (conn, p):
+            cur = conn.cursor()
+            cur.execute(
+                self._sql(
+                    "SELECT id, workout_id, role, content, created_at "
+                    "FROM chat_messages WHERE workout_id = ? ORDER BY created_at ASC",
+                    p,
+                ),
+                (workout_id,),
+            )
+            rows = cur.fetchall()
+            return [
+                ChatMessage(
+                    id=row["id"],
+                    workout_id=row["workout_id"],
+                    role=row["role"],
+                    content=row["content"],
+                    created_at=datetime.fromisoformat(row["created_at"]),
+                )
+                for row in rows
+            ]
+
+    def add_chat_message(self, workout_id: str, role: ChatRole, content: str) -> ChatMessage:
+        """Persist a chat message for a workout and return the stored record."""
+        message_id = str(uuid4())
+        created_at = datetime.now(timezone.utc)
+        with self._connection() as (conn, p):
+            cur = conn.cursor()
+            cur.execute(
+                self._sql(
+                    "INSERT INTO chat_messages (id, workout_id, role, content, created_at) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    p,
+                ),
+                (message_id, workout_id, role, content, created_at.isoformat()),
+            )
+        return ChatMessage(
+            id=message_id,
+            workout_id=workout_id,
+            role=role,
+            content=content,
+            created_at=created_at,
+        )
+
+    def clear_chat_messages(self, workout_id: str) -> int:
+        """Delete all chat messages for a workout and return the number removed."""
+        with self._connection() as (conn, p):
+            cur = conn.cursor()
+            cur.execute(self._sql("DELETE FROM chat_messages WHERE workout_id = ?", p), (workout_id,))
+            return cur.rowcount
 
 
 def get_repository(app_settings: Settings | None = None) -> WorkoutRepository:

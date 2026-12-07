@@ -54,6 +54,7 @@ data "aws_iam_policy_document" "ecs_task_permissions" {
     ]
     resources = [
       "arn:aws:bedrock:*::foundation-model/${var.vision_model_id}",
+      "arn:aws:bedrock:*::foundation-model/${var.chat_model_id != "" ? var.chat_model_id : var.vision_model_id}",
       "arn:aws:bedrock:*::foundation-model/${var.embed_model_id}",
       "arn:aws:bedrock:${var.aws_region}:${data.aws_caller_identity.current.account_id}:inference-profile/*",
     ]

@@ -101,6 +101,7 @@ resource "aws_ecs_task_definition" "api" {
         { name = "AWS_REGION", value = var.aws_region },
         { name = "EXTRACTION_PROVIDER", value = var.extraction_provider },
         { name = "VISION_MODEL_ID", value = var.vision_model_id },
+        { name = "CHAT_MODEL_ID", value = var.chat_model_id != "" ? var.chat_model_id : var.vision_model_id },
         { name = "EMBED_MODEL_ID", value = var.embed_model_id },
         { name = "S3_BUCKET", value = aws_s3_bucket.uploads.bucket },
         { name = "MOCK_BEDROCK", value = "false" },

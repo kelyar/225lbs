@@ -54,6 +54,23 @@ const els = {
 
   liveStatus: document.getElementById("live-status"),
   deleteDialog: document.getElementById("delete-dialog"),
+
+  dynamicsStrip: document.getElementById("dynamics-strip"),
+  coachPanel: document.getElementById("coach-panel"),
+  coachStatus: document.getElementById("coach-status"),
+  btnClearChat: document.getElementById("btn-clear-chat"),
+  dynamicsExercises: document.getElementById("dynamics-exercises"),
+  coachSuggestions: document.getElementById("coach-suggestions"),
+  coachThreadWrap: document.getElementById("coach-thread-wrap"),
+  coachEmpty: document.getElementById("coach-empty"),
+  coachMessages: document.getElementById("coach-messages"),
+  coachError: document.getElementById("coach-error"),
+  coachErrorTitle: document.getElementById("coach-error-title"),
+  coachErrorDetail: document.getElementById("coach-error-detail"),
+  coachForm: document.getElementById("coach-form"),
+  coachInput: document.getElementById("coach-input"),
+  btnSendChat: document.getElementById("btn-send-chat"),
+  btnSendLabel: document.getElementById("btn-send-label"),
 };
 
 let selectedFile = null;
@@ -62,6 +79,9 @@ let currentRecord = null;
 let recentWorkouts = [];
 let pendingDeleteId = null;
 let extractAbortController = null;
+let chatMessages = [];
+let chatBusy = false;
+let chatAbortController = null;
 
 function announce(message) {
   els.liveStatus.textContent = "";
@@ -328,6 +348,297 @@ function renderWorkoutRecord(record) {
 
   setUiState("result");
   renderRecentList();
+  loadWorkoutCoach(record.id);
+}
+
+const TREND_LABELS = {
+  progressing: "Progressing",
+  maintaining: "Steady",
+  plateau: "Plateau",
+  deload_or_drop: "Dip",
+  first_session: "Baseline",
+};
+
+function clearCoachError() {
+  els.coachError.hidden = true;
+}
+
+function showCoachError(title, detail) {
+  els.coachErrorTitle.textContent = title;
+  els.coachErrorDetail.textContent = detail;
+  els.coachError.hidden = false;
+}
+
+function setCoachBusy(busy) {
+  chatBusy = busy;
+  els.btnSendChat.disabled = busy;
+  els.coachInput.disabled = busy;
+  els.btnSendLabel.textContent = busy ? "Thinking…" : "Ask Coach";
+  els.coachStatus.textContent = busy ? "Analyzing…" : "Ready";
+  els.coachStatus.className = `status-chip ${busy ? "chip-loading" : "chip-ok"}`;
+  for (const chip of els.coachSuggestions.querySelectorAll("button")) {
+    chip.disabled = busy;
+  }
+}
+
+function hideCoachPanel() {
+  chatAbortController?.abort();
+  chatAbortController = null;
+  chatMessages = [];
+  els.dynamicsStrip.hidden = true;
+  els.dynamicsStrip.replaceChildren();
+  els.dynamicsExercises.hidden = true;
+  els.dynamicsExercises.replaceChildren();
+  els.coachSuggestions.replaceChildren();
+  els.coachMessages.replaceChildren();
+  els.coachMessages.hidden = true;
+  els.coachEmpty.hidden = false;
+  els.btnClearChat.hidden = true;
+  els.coachPanel.hidden = true;
+  clearCoachError();
+}
+
+function buildDynamicPill(text, variantClass) {
+  const span = document.createElement("span");
+  span.className = variantClass ? `dyn-pill ${variantClass}` : "dyn-pill";
+  span.textContent = text;
+  return span;
+}
+
+function renderAnalytics(analytics) {
+  const stripPills = [];
+  if (analytics.pr_count > 0) {
+    const label = analytics.pr_count === 1 ? "1 PR Hit" : `${analytics.pr_count} PRs Hit`;
+    stripPills.push(buildDynamicPill(label, "dyn-pill-pr"));
+  }
+  if (analytics.volume_vs_trailing_avg_pct !== null && analytics.volume_vs_trailing_avg_pct !== undefined) {
+    const sign = analytics.volume_vs_trailing_avg_pct >= 0 ? "+" : "";
+    const cls = analytics.volume_vs_trailing_avg_pct >= 0 ? "dyn-pill-up" : "dyn-pill-warn";
+    stripPills.push(buildDynamicPill(`Volume ${sign}${analytics.volume_vs_trailing_avg_pct}% vs avg`, cls));
+  }
+  if (analytics.days_since_previous_session !== null && analytics.days_since_previous_session !== undefined) {
+    const d = analytics.days_since_previous_session;
+    stripPills.push(buildDynamicPill(d === 0 ? "Same-day session" : `${d}d since last session`, ""));
+  }
+
+  if (stripPills.length > 0) {
+    els.dynamicsStrip.replaceChildren(...stripPills);
+    els.dynamicsStrip.hidden = false;
+  } else {
+    els.dynamicsStrip.replaceChildren();
+    els.dynamicsStrip.hidden = true;
+  }
+
+  const exCards = (analytics.exercises || []).map((ex) => {
+    const card = document.createElement("div");
+    card.className = "dyn-ex-card";
+
+    const top = document.createElement("div");
+    top.className = "dyn-ex-top";
+
+    const name = document.createElement("span");
+    name.className = "dyn-ex-name";
+    name.textContent = ex.exercise;
+
+    const trend = document.createElement("span");
+    trend.className = `dyn-ex-trend trend-${ex.trend}`;
+    const hasPr = ex.is_weight_pr || ex.is_e1rm_pr || ex.is_volume_pr;
+    trend.textContent = hasPr ? "PR" : TREND_LABELS[ex.trend] || ex.trend;
+
+    top.append(name, trend);
+
+    const metaParts = [];
+    if (ex.top_weight_delta_kg !== null && ex.top_weight_delta_kg !== undefined) {
+      const sign = ex.top_weight_delta_kg >= 0 ? "+" : "";
+      metaParts.push(`${sign}${formatKg(ex.top_weight_delta_kg)} kg top`);
+    } else if (ex.top_weight_kg > 0) {
+      metaParts.push(`${formatKg(ex.top_weight_kg)} kg top`);
+    }
+    if (ex.estimated_1rm_kg !== null && ex.estimated_1rm_kg !== undefined) {
+      metaParts.push(`e1RM ${formatKg(ex.estimated_1rm_kg)} kg`);
+    }
+    if (ex.volume_delta_pct !== null && ex.volume_delta_pct !== undefined) {
+      const sign = ex.volume_delta_pct >= 0 ? "+" : "";
+      metaParts.push(`${sign}${ex.volume_delta_pct}% vol`);
+    }
+
+    const meta = document.createElement("span");
+    meta.className = "dyn-ex-meta";
+    meta.textContent = metaParts.join(" · ");
+
+    card.append(top, meta);
+    return card;
+  });
+
+  if (exCards.length > 0) {
+    els.dynamicsExercises.replaceChildren(...exCards);
+    els.dynamicsExercises.hidden = false;
+  } else {
+    els.dynamicsExercises.replaceChildren();
+    els.dynamicsExercises.hidden = true;
+  }
+}
+
+function renderSuggestedPrompts(prompts) {
+  const buttons = (prompts || []).map((prompt) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "coach-chip";
+    btn.textContent = prompt;
+    btn.disabled = chatBusy;
+    btn.addEventListener("click", () => {
+      submitCoachQuestion(prompt);
+    });
+    return btn;
+  });
+  els.coachSuggestions.replaceChildren(...buttons);
+}
+
+function buildMessageNode(msg, isPending = false) {
+  const li = document.createElement("li");
+  li.className = `coach-msg coach-msg-${msg.role}${isPending ? " coach-msg-pending" : ""}`;
+
+  const roleEl = document.createElement("span");
+  roleEl.className = "coach-msg-role";
+  roleEl.textContent = msg.role === "user" ? "You" : "100KG Coach";
+
+  const bodyEl = document.createElement("p");
+  bodyEl.className = "coach-msg-body";
+  bodyEl.textContent = msg.content;
+
+  li.append(roleEl, bodyEl);
+  return li;
+}
+
+function renderChatMessages(pendingUserText = null) {
+  const nodes = chatMessages.map((m) => buildMessageNode(m));
+  if (pendingUserText) {
+    nodes.push(buildMessageNode({ role: "user", content: pendingUserText }));
+    nodes.push(
+      buildMessageNode({ role: "assistant", content: "Analyzing workout dynamics…" }, true)
+    );
+  }
+
+  if (nodes.length === 0) {
+    els.coachEmpty.hidden = false;
+    els.coachMessages.hidden = true;
+    els.coachMessages.replaceChildren();
+    els.btnClearChat.hidden = true;
+    return;
+  }
+
+  els.coachEmpty.hidden = true;
+  els.coachMessages.hidden = false;
+  els.coachMessages.replaceChildren(...nodes);
+  els.btnClearChat.hidden = chatMessages.length === 0;
+  els.coachThreadWrap.scrollTop = els.coachThreadWrap.scrollHeight;
+}
+
+async function loadWorkoutCoach(workoutId) {
+  chatAbortController?.abort();
+  chatAbortController = new AbortController();
+  const signal = AbortSignal.any([
+    chatAbortController.signal,
+    AbortSignal.timeout(API_TIMEOUT_MS),
+  ]);
+
+  clearCoachError();
+  els.coachPanel.hidden = false;
+  els.coachStatus.textContent = "Loading…";
+  els.coachStatus.className = "status-chip chip-loading";
+
+  try {
+    const response = await fetch(`/workouts/${encodeURIComponent(workoutId)}/chat`, { signal });
+    if (!response.ok) {
+      showCoachError(`Coach Unavailable (${response.status})`, await readErrorDetail(response));
+      els.coachStatus.textContent = "Error";
+      els.coachStatus.className = "status-chip chip-error";
+      return;
+    }
+    const data = await response.json();
+    if (!currentRecord || currentRecord.id !== workoutId) return;
+
+    renderAnalytics(data.analytics);
+    renderSuggestedPrompts(data.suggested_prompts);
+    chatMessages = Array.isArray(data.messages) ? data.messages : [];
+    renderChatMessages();
+    els.coachStatus.textContent = "Ready";
+    els.coachStatus.className = "status-chip chip-ok";
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") return;
+    showCoachError("Coach Error", "Could not load workout dynamics.");
+    els.coachStatus.textContent = "Error";
+    els.coachStatus.className = "status-chip chip-error";
+  }
+}
+
+async function submitCoachQuestion(rawText) {
+  if (!currentRecord || chatBusy) return;
+  const text = rawText.trim();
+  if (!text) return;
+
+  clearCoachError();
+  setCoachBusy(true);
+  renderChatMessages(text);
+
+  const workoutId = currentRecord.id;
+  chatAbortController?.abort();
+  chatAbortController = new AbortController();
+  const signal = AbortSignal.any([
+    chatAbortController.signal,
+    AbortSignal.timeout(EXTRACT_TIMEOUT_MS),
+  ]);
+
+  try {
+    const response = await fetch(`/workouts/${encodeURIComponent(workoutId)}/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text }),
+      signal,
+    });
+
+    if (!response.ok) {
+      showCoachError(`Coach Failed (${response.status})`, await readErrorDetail(response));
+      renderChatMessages();
+      return;
+    }
+
+    const data = await response.json();
+    if (!currentRecord || currentRecord.id !== workoutId) return;
+
+    chatMessages = [...chatMessages, data.user_message, data.assistant_message];
+    els.coachInput.value = "";
+    renderChatMessages();
+    announce("Coach reply ready.");
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") return;
+    showCoachError("Network Error", "Could not reach the AI coach.");
+    renderChatMessages();
+  } finally {
+    setCoachBusy(false);
+  }
+}
+
+async function clearWorkoutChat() {
+  if (!currentRecord || chatBusy) return;
+  const workoutId = currentRecord.id;
+  clearCoachError();
+
+  try {
+    const response = await fetch(`/workouts/${encodeURIComponent(workoutId)}/chat`, {
+      method: "DELETE",
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      showCoachError(`Clear Failed (${response.status})`, await readErrorDetail(response));
+      return;
+    }
+    chatMessages = [];
+    renderChatMessages();
+    announce("Chat cleared.");
+  } catch {
+    showCoachError("Network Error", "Could not clear chat messages.");
+  }
 }
 
 function renderRecentList() {
@@ -452,6 +763,7 @@ function resetUpload() {
   els.previewImg.removeAttribute("src");
   clearError();
   setUiState("empty");
+  hideCoachPanel();
   renderRecentList();
 }
 
@@ -597,6 +909,7 @@ async function deleteWorkout(workoutId) {
     if (currentRecord && currentRecord.id === workoutId) {
       currentRecord = null;
       setUiState(selectedFile ? "preview" : "empty");
+      hideCoachPanel();
     }
     renderRecentList();
     announce("Workout deleted.");
@@ -632,6 +945,13 @@ function installDialogLightDismissFallback() {
 
 /* Event wiring */
 els.form.addEventListener("submit", submitExtraction);
+
+els.coachForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  submitCoachQuestion(els.coachInput.value);
+});
+
+els.btnClearChat.addEventListener("click", clearWorkoutChat);
 
 els.fileInput.addEventListener("change", () => {
   const file = els.fileInput.files?.[0];

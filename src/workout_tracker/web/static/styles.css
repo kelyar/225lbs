@@ -1388,3 +1388,245 @@ dialog.confirm-dialog::backdrop {
   justify-content: flex-end;
   gap: 0.625rem;
 }
+
+/* Progression Dynamics Strip & Exercise Chips */
+.dynamics-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.dyn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding-inline: 0.65rem;
+  padding-block: 0.25rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-default);
+  background-color: var(--surface-inset);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.dyn-pill-pr {
+  border-color: var(--accent-border);
+  background-color: var(--status-ok-bg);
+  color: var(--status-ok);
+}
+
+.dyn-pill-up {
+  border-color: var(--status-ok-border);
+  background-color: var(--status-ok-bg);
+  color: var(--status-ok);
+}
+
+.dyn-pill-warn {
+  border-color: var(--status-warn-border);
+  background-color: var(--status-warn-bg);
+  color: var(--status-warn);
+}
+
+/* 03 / AI Progression Coach */
+.coach-panel {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.coach-title-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.dynamics-exercises {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: 0.625rem;
+}
+
+.dyn-ex-card {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-inset);
+}
+
+.dyn-ex-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.dyn-ex-name {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.dyn-ex-trend {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding-inline: 0.45rem;
+  padding-block: 0.1rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-default);
+  background-color: var(--surface-card);
+  color: var(--text-secondary);
+}
+
+.dyn-ex-trend.trend-progressing {
+  border-color: var(--status-ok-border);
+  background-color: var(--status-ok-bg);
+  color: var(--status-ok);
+}
+
+.dyn-ex-trend.trend-plateau,
+.dyn-ex-trend.trend-deload_or_drop {
+  border-color: var(--status-warn-border);
+  background-color: var(--status-warn-bg);
+  color: var(--status-warn);
+}
+
+.dyn-ex-meta {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.coach-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.coach-chip {
+  border: 1px solid var(--border-default);
+  background-color: var(--surface-inset);
+  color: var(--text-secondary);
+  border-radius: var(--radius-pill);
+  padding: 0.375rem 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.coach-chip:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  background-color: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.coach-chip:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.coach-thread-wrap {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-inset);
+  padding: 0.875rem;
+  max-block-size: 24rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.coach-empty {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.coach-messages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.coach-msg {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-card);
+  max-inline-size: min(100%, 48rem);
+}
+
+.coach-msg-user {
+  justify-self: end;
+  border-color: var(--accent-border);
+  background-color: var(--accent-soft);
+}
+
+.coach-msg-assistant {
+  justify-self: start;
+}
+
+.coach-msg-pending {
+  opacity: 0.75;
+}
+
+.coach-msg-role {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.coach-msg-user .coach-msg-role {
+  color: var(--accent-strong);
+}
+
+.coach-msg-body {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.coach-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  align-items: stretch;
+}
+
+.coach-input {
+  flex: 1 1 16rem;
+  min-inline-size: 0;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background-color: var(--surface-card);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+}
+
+.coach-input:focus {
+  outline: 2px solid var(--accent-border);
+  outline-offset: 1px;
+  border-color: var(--accent-strong);
+}
+
+.coach-send-btn {
+  flex: 0 0 auto;
+  inline-size: auto;
+  padding-inline: 1.15rem;
+}

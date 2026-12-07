@@ -10,6 +10,7 @@ strength-training workouts from app screenshots.
 - Extracts workouts locally in-container using lightweight open-source Tesseract OCR (`EXTRACTION_PROVIDER=ocr`, default — no images leave your server/VPC and no per-token LLM costs), or optionally via AWS Bedrock (`EXTRACTION_PROVIDER=bedrock`) or mock mode (`MOCK_BEDROCK=true`).
 - Extracts workout date, exercise sets, weights, repetitions, set numbers, and unreadable regions using Pydantic schemas.
 - Persists extracted workouts in SQLite (local dev) or PostgreSQL (`docker-compose.yaml`).
+- Computes deterministic cross-session exercise dynamics (estimated 1RM, volume deltas, PR flags, plateau/progression trends) and powers a grounded post-workout AI Progression Coach chat via Bedrock Converse (with mock fallback when `MOCK_BEDROCK=true`).
 - Generates S3 pre-signed URLs for direct PNG or JPEG uploads when `S3_BUCKET` is configured.
 - Includes starter Terraform provider configuration in `src/infra/`.
 
@@ -18,10 +19,13 @@ strength-training workouts from app screenshots.
 - `src/workout_tracker/main.py` - FastAPI app factory, lifespan DB initialization, and `/health` endpoint
 - `src/workout_tracker/config.py` - environment-backed application settings
 - `src/workout_tracker/schemas.py` - workout extraction and API Pydantic models
-- `src/workout_tracker/db.py` - SQLite and PostgreSQL workout persistence repository
+- `src/workout_tracker/db.py` - SQLite and PostgreSQL workout and chat persistence repository
+- `src/workout_tracker/analytics.py` - deterministic exercise progression, e1RM, PR, and trend calculations
 - `src/workout_tracker/aws.py` - shared boto3 session/client helper
-- `src/workout_tracker/ai/extraction.py` - AWS Bedrock vision extraction and mock mode
+- `src/workout_tracker/ai/extraction.py` - OCR / AWS Bedrock vision extraction and mock mode
+- `src/workout_tracker/ai/chat.py` - AWS Bedrock post-workout progression coach with read-only history tools
 - `src/workout_tracker/api/workouts.py` - `/workouts` extract, list, get, and delete endpoints
+- `src/workout_tracker/api/chat.py` - `/workouts/{workout_id}/analytics` and `/chat` endpoints
 - `src/workout_tracker/api/uploads.py` - `/uploads/presigned-url` endpoint
 - `src/infra/` - Terraform configuration for VPC, ECR, S3, RDS PostgreSQL, IAM, ALB, and ECS Fargate
 - `scripts/deploy.sh` - build/push Docker image to ECR and apply Terraform
@@ -38,6 +42,10 @@ strength-training workouts from app screenshots.
 - `GET /workouts` - list saved workouts (`limit`, `offset`)
 - `GET /workouts/{workout_id}` - fetch a saved workout by ID
 - `DELETE /workouts/{workout_id}` - delete a saved workout by ID
+- `GET /workouts/{workout_id}/analytics` - compute exercise dynamics, PRs, and load progression
+- `GET /workouts/{workout_id}/chat` - fetch analytics, suggested prompts, and persisted coach messages
+- `POST /workouts/{workout_id}/chat` - send a question to the AI progression coach
+- `DELETE /workouts/{workout_id}/chat` - clear persisted chat messages for a workout
 - `POST /uploads/presigned-url` - generate a pre-signed S3 PUT URL for `{"user_id": "..."}`
 
 ## Running locally

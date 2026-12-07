@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 
+from workout_tracker.api.chat import router as chat_router
 from workout_tracker.api.uploads import router as uploads_router
 from workout_tracker.api.workouts import router as workouts_router
 from workout_tracker.config import Settings, get_settings
@@ -75,6 +76,7 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
     application.mount("/static", HardenedStaticFiles(directory=STATIC_DIR), name="static")
     application.include_router(uploads_router)
     application.include_router(workouts_router)
+    application.include_router(chat_router)
     return application
 
 

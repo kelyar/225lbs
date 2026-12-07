@@ -39,6 +39,12 @@ variable "vision_model_id" {
   default     = "amazon.nova-lite-v1:0"
 }
 
+variable "chat_model_id" {
+  description = "Bedrock model ID for post-workout AI coaching chat (defaults to vision_model_id when empty)."
+  type        = string
+  default     = ""
+}
+
 variable "embed_model_id" {
   description = "Bedrock embedding model ID."
   type        = string

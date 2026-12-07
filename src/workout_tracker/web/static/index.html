@@ -232,6 +232,8 @@
               </div>
             </dl>
 
+            <div id="dynamics-strip" class="dynamics-strip" hidden></div>
+
             <div id="unreadable-box" class="warning-box" hidden>
               <div class="warning-header">
                 <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -257,6 +259,56 @@
         </section>
       </div>
     </div>
+
+    <!-- 03 / AI Progression Coach -->
+    <section id="coach-panel" class="panel coach-panel" aria-labelledby="coach-heading" hidden>
+      <div class="panel-header">
+        <div class="coach-title-group">
+          <h2 id="coach-heading" class="panel-label">03 / AI Progression Coach</h2>
+          <span id="coach-status" class="status-chip chip-idle">Ready</span>
+        </div>
+        <button id="btn-clear-chat" type="button" class="btn-link" hidden>Clear Chat</button>
+      </div>
+
+      <div id="dynamics-exercises" class="dynamics-exercises" hidden></div>
+
+      <div id="coach-suggestions" class="coach-suggestions" aria-label="Suggested coaching questions"></div>
+
+      <div id="coach-thread-wrap" class="coach-thread-wrap">
+        <p id="coach-empty" class="coach-empty">
+          Ask about today's load progression, estimated 1RM trends, volume management, or next-session targets.
+        </p>
+        <ul id="coach-messages" class="coach-messages" role="list" hidden></ul>
+      </div>
+
+      <div id="coach-error" role="alert" class="error-banner" hidden>
+        <div class="error-header">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="8" x2="12" y2="12" />
+            <line x1="12" y1="16" x2="12.01" y2="16" />
+          </svg>
+          <span id="coach-error-title" class="error-title"></span>
+        </div>
+        <p id="coach-error-detail" class="error-detail"></p>
+      </div>
+
+      <form id="coach-form" class="coach-form" novalidate>
+        <label for="coach-input" class="visually-hidden">Ask the AI progression coach</label>
+        <input
+          id="coach-input"
+          name="message"
+          type="text"
+          maxlength="2000"
+          autocomplete="off"
+          placeholder="Ask about progression, plateaus, or next-session targets…"
+          class="coach-input"
+        >
+        <button id="btn-send-chat" type="submit" class="btn-primary coach-send-btn">
+          <span id="btn-send-label">Ask Coach</span>
+        </button>
+      </form>
+    </section>
 
     <!-- Recent Saved Workouts -->
     <section class="panel recent-panel" aria-labelledby="recent-heading">
