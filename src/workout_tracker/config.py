@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     ocr_lang: str = "eng"
     vision_model_id: str = "amazon.nova-lite-v1:0"
     chat_model_id: str = ""
+    chat_guard_model_id: str = ""
+    chat_topic_guard_enabled: bool = True
     embed_model_id: str = "amazon.titan-embed-text-v2:0"
     database_url: str = "sqlite:///./workouts.db"
     s3_bucket: str = ""

@@ -5,7 +5,13 @@ from unittest.mock import MagicMock, patch
 
 from botocore.exceptions import BotoCoreError
 from fastapi.testclient import TestClient
+from pydantic_ai.models.test import TestModel
 
+from workout_tracker.ai.guard import (
+    OFF_TOPIC_REPLY,
+    TopicGuardResult,
+    check_sports_fitness_topic,
+)
 from workout_tracker.config import Settings
 from workout_tracker.main import create_app
 
@@ -145,7 +151,16 @@ class WorkoutChatTests(unittest.TestCase):
             },
         ]
 
-        with patch("workout_tracker.ai.chat.get_boto3_client", return_value=mock_bedrock):
+        with (
+            patch(
+                "workout_tracker.ai.chat.check_sports_fitness_topic",
+                return_value=TopicGuardResult(
+                    is_sports_or_fitness=True,
+                    reason="Asking about Bench Press progression.",
+                ),
+            ),
+            patch("workout_tracker.ai.chat.get_boto3_client", return_value=mock_bedrock),
+        ):
             resp = self.client.post(
                 f"/workouts/{workout_id}/chat",
                 json={"message": "Analyze my Bench Press dynamics"},
@@ -157,7 +172,16 @@ class WorkoutChatTests(unittest.TestCase):
         # Transient Bedrock errors return 502 and do not persist an orphaned user message.
         failing_bedrock = MagicMock()
         failing_bedrock.converse.side_effect = BotoCoreError()
-        with patch("workout_tracker.ai.chat.get_boto3_client", return_value=failing_bedrock):
+        with (
+            patch(
+                "workout_tracker.ai.chat.check_sports_fitness_topic",
+                return_value=TopicGuardResult(
+                    is_sports_or_fitness=True,
+                    reason="Follow-up fitness question.",
+                ),
+            ),
+            patch("workout_tracker.ai.chat.get_boto3_client", return_value=failing_bedrock),
+        ):
             err_resp = self.client.post(
                 f"/workouts/{workout_id}/chat",
                 json={"message": "Retry check"},
@@ -165,6 +189,88 @@ class WorkoutChatTests(unittest.TestCase):
         self.assertEqual(err_resp.status_code, 502)
         messages = self.client.get(f"/workouts/{workout_id}/chat").json()["messages"]
         self.assertEqual(len(messages), 2)
+
+    def test_topic_guard_skips_non_sports_messages_without_calling_coach_ai(self) -> None:
+        workout_id = self._create_workout()
+
+        # Mock mode rejects clearly off-topic messages.
+        off_topic_resp = self.client.post(
+            f"/workouts/{workout_id}/chat",
+            json={"message": "Write a Python script to parse CSV files"},
+        )
+        self.assertEqual(off_topic_resp.status_code, 200)
+        self.assertEqual(
+            off_topic_resp.json()["assistant_message"]["content"],
+            OFF_TOPIC_REPLY,
+        )
+
+        # Bedrock mode skips the main coach Bedrock call when the guard flags off-topic.
+        bedrock_settings = self.test_settings.model_copy(
+            update={
+                "mock_bedrock": False,
+                "extraction_provider": "ocr",
+                "chat_model_id": "amazon.nova-lite-v1:0",
+            }
+        )
+        from workout_tracker.config import get_settings
+
+        self.app.dependency_overrides[get_settings] = lambda: bedrock_settings
+
+        mock_bedrock = MagicMock()
+        with (
+            patch(
+                "workout_tracker.ai.chat.check_sports_fitness_topic",
+                return_value=TopicGuardResult(
+                    is_sports_or_fitness=False,
+                    reason="General geography trivia.",
+                ),
+            ),
+            patch("workout_tracker.ai.chat.get_boto3_client", return_value=mock_bedrock),
+        ):
+            skipped = self.client.post(
+                f"/workouts/{workout_id}/chat",
+                json={"message": "What is the capital of France?"},
+            )
+        self.assertEqual(skipped.status_code, 200)
+        self.assertEqual(skipped.json()["assistant_message"]["content"], OFF_TOPIC_REPLY)
+        self.assertEqual(mock_bedrock.converse.call_count, 0)
+
+        # Guard Bedrock failure surfaces as 502 without invoking the coach or persisting.
+        failing_guard_client = MagicMock()
+        failing_guard_client.converse.side_effect = BotoCoreError()
+        with patch("workout_tracker.ai.guard.get_boto3_client", return_value=failing_guard_client):
+            guard_err = self.client.post(
+                f"/workouts/{workout_id}/chat",
+                json={"message": "How is my squat volume?"},
+            )
+        self.assertEqual(guard_err.status_code, 502)
+
+    def test_pydantic_ai_guard_structured_output(self) -> None:
+        allow_model = TestModel(
+            custom_output_args={
+                "is_sports_or_fitness": True,
+                "reason": "Question about bench press progression.",
+            }
+        )
+        allowed = check_sports_fitness_topic(
+            "Should I add 2.5 kg to my bench press?",
+            exercise_names=["Bench Press"],
+            model=allow_model,
+        )
+        self.assertTrue(allowed.is_sports_or_fitness)
+
+        block_model = TestModel(
+            custom_output_args={
+                "is_sports_or_fitness": False,
+                "reason": "Unrelated tax question.",
+            }
+        )
+        blocked = check_sports_fitness_topic(
+            "How do I file my taxes?",
+            exercise_names=["Bench Press"],
+            model=block_model,
+        )
+        self.assertFalse(blocked.is_sports_or_fitness)
 
     def test_chat_validation_and_cascade_delete(self) -> None:
         missing = self.client.get("/workouts/missing-id/chat")

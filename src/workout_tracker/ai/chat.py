@@ -3,6 +3,11 @@ from typing import Any
 
 from botocore.exceptions import BotoCoreError, ClientError
 
+from workout_tracker.ai.guard import (
+    OFF_TOPIC_REPLY,
+    TopicGuardError,
+    check_sports_fitness_topic,
+)
 from workout_tracker.analytics import (
     build_exercise_history,
     build_training_summary,
@@ -284,6 +289,20 @@ def generate_coach_reply(
 ) -> str:
     """Generate a grounded coaching reply using Bedrock Converse or mock mode."""
     active_settings = app_settings or get_settings()
+
+    if not is_auto_summary and active_settings.chat_topic_guard_enabled:
+        try:
+            guard_result = check_sports_fitness_topic(
+                user_message,
+                exercise_names=[s.exercise for s in workout.sets],
+                recent_history=history,
+                app_settings=active_settings,
+            )
+        except TopicGuardError as exc:
+            raise ChatError(str(exc)) from exc
+
+        if not guard_result.is_sports_or_fitness:
+            return OFF_TOPIC_REPLY
 
     if active_settings.mock_bedrock or active_settings.extraction_provider == "mock":
         return _mock_coach_reply(
