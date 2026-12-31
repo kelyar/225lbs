@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     mock_bedrock: bool = False
     max_upload_bytes: int = 10 * 1024 * 1024
     chat_max_history_messages: int = 20
+    csrf_secret_key: str = ""
     cors_origins: list[str] = []
 
 

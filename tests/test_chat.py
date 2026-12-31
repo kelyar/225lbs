@@ -46,8 +46,16 @@ class WorkoutChatTests(unittest.TestCase):
         self.assertEqual(resp.status_code, 201)
         return resp.json()["id"]
 
+    def _get_csrf_headers(self) -> dict[str, str]:
+        page = self.client.get("/")
+        self.assertEqual(page.status_code, 200)
+        token = self.client.cookies.get("csrftoken")
+        self.assertTrue(token, "Expected starlette-csrf to set csrftoken cookie")
+        return {"X-CSRFToken": token}
+
     def test_analytics_and_mock_chat_lifecycle(self) -> None:
         workout_id = self._create_workout()
+        csrf_headers = self._get_csrf_headers()
 
         analytics_resp = self.client.get(f"/workouts/{workout_id}/analytics")
         self.assertEqual(analytics_resp.status_code, 200)
@@ -65,6 +73,7 @@ class WorkoutChatTests(unittest.TestCase):
         send_resp = self.client.post(
             f"/workouts/{workout_id}/chat",
             json={"message": "What weight should I target next?"},
+            headers=csrf_headers,
         )
         self.assertEqual(send_resp.status_code, 200)
         sent = send_resp.json()
@@ -75,15 +84,22 @@ class WorkoutChatTests(unittest.TestCase):
         persisted = self.client.get(f"/workouts/{workout_id}/chat").json()
         self.assertEqual(len(persisted["messages"]), 2)
 
-        clear_resp = self.client.delete(f"/workouts/{workout_id}/chat")
+        clear_resp = self.client.delete(
+            f"/workouts/{workout_id}/chat",
+            headers=csrf_headers,
+        )
         self.assertEqual(clear_resp.status_code, 204)
         after_clear = self.client.get(f"/workouts/{workout_id}/chat").json()
         self.assertEqual(after_clear["messages"], [])
 
     def test_auto_summary_is_idempotent_and_preserved_for_followups(self) -> None:
         workout_id = self._create_workout()
+        csrf_headers = self._get_csrf_headers()
 
-        summary_resp = self.client.post(f"/workouts/{workout_id}/chat/summary")
+        summary_resp = self.client.post(
+            f"/workouts/{workout_id}/chat/summary",
+            headers=csrf_headers,
+        )
         self.assertEqual(summary_resp.status_code, 200)
         summary_msg = summary_resp.json()
         self.assertEqual(summary_msg["role"], "assistant")
@@ -91,7 +107,10 @@ class WorkoutChatTests(unittest.TestCase):
         self.assertIn("Bench Press", summary_msg["content"])
 
         # Calling summary again returns the same persisted message without duplicating.
-        second_resp = self.client.post(f"/workouts/{workout_id}/chat/summary")
+        second_resp = self.client.post(
+            f"/workouts/{workout_id}/chat/summary",
+            headers=csrf_headers,
+        )
         self.assertEqual(second_resp.status_code, 200)
         self.assertEqual(second_resp.json()["id"], summary_msg["id"])
 
@@ -102,6 +121,7 @@ class WorkoutChatTests(unittest.TestCase):
         followup = self.client.post(
             f"/workouts/{workout_id}/chat",
             json={"message": "What weight next?"},
+            headers=csrf_headers,
         )
         self.assertEqual(followup.status_code, 200)
         history_after = self.client.get(f"/workouts/{workout_id}/chat").json()["messages"]
@@ -109,6 +129,7 @@ class WorkoutChatTests(unittest.TestCase):
 
     def test_bedrock_chat_tool_use_and_errors(self) -> None:
         workout_id = self._create_workout()
+        csrf_headers = self._get_csrf_headers()
 
         bedrock_settings = self.test_settings.model_copy(
             update={
@@ -164,6 +185,7 @@ class WorkoutChatTests(unittest.TestCase):
             resp = self.client.post(
                 f"/workouts/{workout_id}/chat",
                 json={"message": "Analyze my Bench Press dynamics"},
+                headers=csrf_headers,
             )
         self.assertEqual(resp.status_code, 200)
         self.assertIn("82.5 kg", resp.json()["assistant_message"]["content"])
@@ -185,6 +207,7 @@ class WorkoutChatTests(unittest.TestCase):
             err_resp = self.client.post(
                 f"/workouts/{workout_id}/chat",
                 json={"message": "Retry check"},
+                headers=csrf_headers,
             )
         self.assertEqual(err_resp.status_code, 502)
         messages = self.client.get(f"/workouts/{workout_id}/chat").json()["messages"]
@@ -192,11 +215,13 @@ class WorkoutChatTests(unittest.TestCase):
 
     def test_topic_guard_skips_non_sports_messages_without_calling_coach_ai(self) -> None:
         workout_id = self._create_workout()
+        csrf_headers = self._get_csrf_headers()
 
         # Mock mode rejects clearly off-topic messages.
         off_topic_resp = self.client.post(
             f"/workouts/{workout_id}/chat",
             json={"message": "Write a Python script to parse CSV files"},
+            headers=csrf_headers,
         )
         self.assertEqual(off_topic_resp.status_code, 200)
         self.assertEqual(
@@ -230,6 +255,7 @@ class WorkoutChatTests(unittest.TestCase):
             skipped = self.client.post(
                 f"/workouts/{workout_id}/chat",
                 json={"message": "What is the capital of France?"},
+                headers=csrf_headers,
             )
         self.assertEqual(skipped.status_code, 200)
         self.assertEqual(skipped.json()["assistant_message"]["content"], OFF_TOPIC_REPLY)
@@ -242,8 +268,46 @@ class WorkoutChatTests(unittest.TestCase):
             guard_err = self.client.post(
                 f"/workouts/{workout_id}/chat",
                 json={"message": "How is my squat volume?"},
+                headers=csrf_headers,
             )
         self.assertEqual(guard_err.status_code, 502)
+
+    def test_chat_csrf_protection(self) -> None:
+        workout_id = self._create_workout()
+
+        # Missing CSRF header is rejected on all mutating chat endpoints.
+        no_csrf_send = self.client.post(
+            f"/workouts/{workout_id}/chat",
+            json={"message": "What weight next?"},
+        )
+        self.assertEqual(no_csrf_send.status_code, 403)
+        self.assertEqual(
+            self.client.post(f"/workouts/{workout_id}/chat/summary").status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.delete(f"/workouts/{workout_id}/chat").status_code,
+            403,
+        )
+
+        # Loading the web page sets the signed csrftoken cookie.
+        csrf_headers = self._get_csrf_headers()
+
+        # Mismatched header token is rejected.
+        bad_header = self.client.post(
+            f"/workouts/{workout_id}/chat",
+            json={"message": "What weight next?"},
+            headers={"X-CSRFToken": "forged.token"},
+        )
+        self.assertEqual(bad_header.status_code, 403)
+
+        # Matching signed cookie + header succeeds.
+        ok_resp = self.client.post(
+            f"/workouts/{workout_id}/chat",
+            json={"message": "What weight next?"},
+            headers=csrf_headers,
+        )
+        self.assertEqual(ok_resp.status_code, 200)
 
     def test_pydantic_ai_guard_structured_output(self) -> None:
         allow_model = TestModel(
@@ -277,10 +341,19 @@ class WorkoutChatTests(unittest.TestCase):
         self.assertEqual(missing.status_code, 404)
 
         workout_id = self._create_workout()
-        blank = self.client.post(f"/workouts/{workout_id}/chat", json={"message": "   "})
+        csrf_headers = self._get_csrf_headers()
+        blank = self.client.post(
+            f"/workouts/{workout_id}/chat",
+            json={"message": "   "},
+            headers=csrf_headers,
+        )
         self.assertEqual(blank.status_code, 400)
 
-        self.client.post(f"/workouts/{workout_id}/chat", json={"message": "Summarize"})
+        self.client.post(
+            f"/workouts/{workout_id}/chat",
+            json={"message": "Summarize"},
+            headers=csrf_headers,
+        )
         del_resp = self.client.delete(f"/workouts/{workout_id}")
         self.assertEqual(del_resp.status_code, 204)
         self.assertEqual(self.client.get(f"/workouts/{workout_id}/chat").status_code, 404)

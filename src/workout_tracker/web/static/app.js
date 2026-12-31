@@ -562,6 +562,20 @@ async function loadWorkoutCoach(workoutId, { autoSummarize = false } = {}) {
   }
 }
 
+function getCookieValue(name) {
+  const prefix = `${name}=`;
+  const match = document.cookie
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(prefix));
+  return match ? decodeURIComponent(match.slice(prefix.length)) : "";
+}
+
+function getChatCsrfHeaders(extraHeaders = {}) {
+  const token = getCookieValue("csrftoken");
+  return token ? { ...extraHeaders, "X-CSRFToken": token } : { ...extraHeaders };
+}
+
 async function requestAutoSummary(workoutId) {
   if (!currentRecord || currentRecord.id !== workoutId || chatBusy) return;
 
@@ -579,6 +593,8 @@ async function requestAutoSummary(workoutId) {
   try {
     const response = await fetch(`/workouts/${encodeURIComponent(workoutId)}/chat/summary`, {
       method: "POST",
+      headers: getChatCsrfHeaders(),
+      credentials: "same-origin",
       signal,
     });
     if (!response.ok) {
@@ -626,7 +642,8 @@ async function submitCoachQuestion(rawText) {
   try {
     const response = await fetch(`/workouts/${encodeURIComponent(workoutId)}/chat`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getChatCsrfHeaders({ "Content-Type": "application/json" }),
+      credentials: "same-origin",
       body: JSON.stringify({ message: text }),
       signal,
     });
@@ -661,6 +678,8 @@ async function clearWorkoutChat() {
   try {
     const response = await fetch(`/workouts/${encodeURIComponent(workoutId)}/chat`, {
       method: "DELETE",
+      headers: getChatCsrfHeaders(),
+      credentials: "same-origin",
       signal: AbortSignal.timeout(API_TIMEOUT_MS),
     });
     if (!response.ok) {

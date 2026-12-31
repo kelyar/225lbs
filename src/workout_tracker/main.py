@@ -1,7 +1,10 @@
 from contextlib import asynccontextmanager
+import re
+import secrets
 
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
+from starlette_csrf import CSRFMiddleware
 
 from workout_tracker.api.chat import router as chat_router
 from workout_tracker.api.uploads import router as uploads_router
@@ -33,6 +36,12 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
         application.dependency_overrides[get_settings] = lambda: app_settings
 
     active_settings = app_settings or get_settings()
+    application.add_middleware(
+        CSRFMiddleware,
+        secret=active_settings.csrf_secret_key or secrets.token_urlsafe(32),
+        exempt_urls=[re.compile(r"^(?!/workouts/[^/]+/chat(?:/summary)?$)")],
+        cookie_samesite="lax",
+    )
     if active_settings.cors_origins:
         application.add_middleware(
             CORSMiddleware,
